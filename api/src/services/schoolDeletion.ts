@@ -98,6 +98,7 @@ export const deleteSchoolPermanently = async (opts: { schoolId: number; confirmS
     await run(`DELETE FROM "PlanAssignment" WHERE "schoolId" = :sid`);
     await run(`DELETE FROM "AccessPeriod" WHERE "schoolId" = :sid`);
     await run(`DELETE FROM "BillingStatement" WHERE "schoolId" = :sid`);
+    await run(`DELETE FROM "SchoolContract" WHERE "schoolId" = :sid`);
     await run(`DELETE FROM "Channel" WHERE "schoolId" = :sid`);
     await run(`DELETE FROM "SupportReport" WHERE "schoolId" = :sid`);
     await run(`DELETE FROM "ActivityLog" WHERE "schoolId" = :sid`);

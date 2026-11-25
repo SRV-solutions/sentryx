@@ -82,7 +82,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
   return (
     <div className="tabs" role="tablist">
       {items.map((i) => (
-        <button key={i.value} role="tab" aria-selected={value === i.value} className={`tab ${value === i.value ? 'active' : ''}`} onClick={() => onChange(i.value)}>
+        <button type="button" key={i.value} role="tab" aria-selected={value === i.value} className={`tab ${value === i.value ? 'active' : ''}`} onClick={() => onChange(i.value)}>
           {i.label}
         </button>
       ))}
@@ -94,7 +94,7 @@ export function Chips<T extends string | number>({ value, onChange, items }: { v
   return (
     <div className="chips">
       {items.map((i) => (
-        <button key={String(i.value)} className={`chip ${value === i.value ? 'active' : ''}`} onClick={() => onChange(i.value)}>
+        <button type="button" key={String(i.value)} className={`chip ${value === i.value ? 'active' : ''}`} onClick={() => onChange(i.value)}>
           {i.label}
         </button>
       ))}

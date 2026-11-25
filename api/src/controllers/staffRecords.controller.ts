@@ -9,7 +9,7 @@ import { asyncHandler, badRequest, forbidden, notFound } from '../lib/http';
 import { NON_STAFF_ROLES, SchoolRole } from '../constants/roles';
 import { roleLabel } from '../services/roleRegistry';
 import { DEFAULT_PLAN, PlanFeature, featuresOf, planDefinition } from '../constants/plans';
-import { currentPlans } from '../services/plans';
+import { effectivePlans } from '../services/plans';
 import { audit } from '../services/audit';
 import * as Validator from '../validators/staffRecords.validator';
 import { monthlyPayOf } from '../models/school/staff';
@@ -80,7 +80,7 @@ export const listStaffRecords = asyncHandler(async (req, res) => {
   const show = seesPay(session);
   const [positions, plans] = await Promise.all([
     StaffPosition.findAll({ where: { schoolId: session.schoolId, userId: userIds.length ? userIds : [0] }, attributes: positionAttributes, order: [['active', 'DESC'], ['title', 'ASC']] }),
-    currentPlans(session.schoolId, userIds),
+    effectivePlans(session.schoolId, userIds),
   ]);
   const result = [...members.values()]
     .map(({ user, roles }) => {

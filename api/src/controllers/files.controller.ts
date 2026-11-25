@@ -7,7 +7,7 @@ import { SchoolSession, canSeeDivision } from '../services/schoolSession';
 import { createUpload, confirmUpload, signFiles, deleteFile, quotaBytes, usedBytes, userUsedBytes, GB } from '../services/files';
 import { PayrollReceipt } from '../models';
 import { DEFAULT_PLAN, planDefinition } from '../constants/plans';
-import { currentPlans } from '../services/plans';
+import { effectivePlans } from '../services/plans';
 import { audit } from '../services/audit';
 import { Entity, Action } from '../constants/permissions';
 import { listQuery } from '../validators/files.validator';
@@ -117,7 +117,7 @@ export const getStorageUsage = asyncHandler(async (req, res) => {
         { replacements: { sid: session.schoolId }, type: QueryTypes.SELECT }
       ),
     ]);
-    const plans = await currentPlans(session.schoolId, byUserRows.map((r) => r.uploaderId));
+    const plans = await effectivePlans(session.schoolId, byUserRows.map((r) => r.uploaderId));
     const byUser = byUserRows.map((row) => {
       const plan = planDefinition(plans.get(row.uploaderId) ?? DEFAULT_PLAN);
       return { ...row, plan: plan.name, limit: plan.storageGb * GB };

@@ -18,6 +18,26 @@ export interface NavItem {
   section: 'school' | 'platform';
 }
 
+/**
+ * Categorías del menú lateral (acordeones). Lo que no tiene categoría (Inicio, Ayuda) queda siempre a la vista.
+ * Con pocas secciones (familias y estudiantes) el menú se muestra plano: ver AppShell.
+ */
+export type NavGroup = 'dia' | 'aula' | 'personas' | 'gestion' | 'plataforma';
+export const NAV_GROUPS: Array<{ key: NavGroup; label: string }> = [
+  { key: 'dia', label: 'Día a día' },
+  { key: 'aula', label: 'Aulas y materias' },
+  { key: 'personas', label: 'Personas' },
+  { key: 'gestion', label: 'Gestión' },
+  { key: 'plataforma', label: 'Plataforma Sentryx' },
+];
+const GROUP_BY_PATH: Record<string, NavGroup> = {
+  '/asistencia': 'dia', '/comunicados': 'dia', '/canales': 'dia', '/alertas': 'dia', '/calendario': 'dia',
+  '/aulas': 'aula', '/materias': 'aula', '/programas': 'aula', '/juegos': 'aula', '/archivos': 'aula',
+  '/familia': 'personas', '/alumnos': 'personas', '/personas': 'personas', '/personal': 'personas', '/mi-legajo': 'personas',
+  '/estadisticas': 'gestion', '/cobros': 'gestion', '/admin': 'gestion', '/planes': 'gestion', '/facturacion': 'gestion',
+};
+export const groupOf = (item: NavItem): NavGroup | null => (item.section === 'platform' ? 'plataforma' : GROUP_BY_PATH[item.to] ?? null);
+
 /** Navegación según roles/permisos. El orden define qué entra en la barra inferior del celular. */
 export const buildNav = (opts: {
   session: SchoolSession | null;

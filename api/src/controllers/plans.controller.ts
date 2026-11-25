@@ -6,6 +6,8 @@ import { asyncHandler, badRequest, notFound } from '../lib/http';
 import { PLAN_CATALOG, PLAN_CODES, PlanCode, DEFAULT_PLAN, planDefinition, planRank, featuresOf, FEATURE_LABELS } from '../constants/plans';
 import { CATEGORY_LABELS, Category, RoleCode } from '../constants/roles';
 import { changePlans, currentPlans } from '../services/plans';
+import { contractFor, higherPlan } from '../services/contracts';
+import { cycleOf } from '../lib/cycles';
 import { reconcileAccess } from '../services/billing';
 import { GB } from '../services/files';
 import { notify } from '../services/notifications';
@@ -55,8 +57,9 @@ export const listMembers = asyncHandler(async (req, res) => {
     limit: 3000,
   });
   const userIds = periods.map((p) => p.userId);
-  const [plans, storage] = await Promise.all([
+  const [plans, contract, storage] = await Promise.all([
     currentPlans(session.schoolId, userIds),
+    contractFor(session.schoolId, cycleOf()),
     sequelize.query(
       `SELECT "uploaderId", SUM(size)::bigint AS bytes FROM "FileAsset" WHERE "schoolId" = :sid AND purpose <> 'PAYROLL' GROUP BY "uploaderId"`,
       { replacements: { sid: session.schoolId }, type: QueryTypes.SELECT }
@@ -76,7 +79,8 @@ export const listMembers = asyncHandler(async (req, res) => {
         categoryLabel: CATEGORY_LABELS[period.category as Category],
         plan: code,
         storageUsed: usedBy.get(period.userId) ?? 0,
-        storageLimit: planDefinition(code).storageGb * GB,
+        // El espacio es el del plan efectivo: el suyo o el que incluye el acuerdo del colegio.
+        storageLimit: planDefinition(contract ? higherPlan(code, contract.includedPlan) : code).storageGb * GB,
       };
     })
     .filter((member) => !plan || member.plan === plan)
@@ -91,7 +95,8 @@ export const listMembers = asyncHandler(async (req, res) => {
   counts[DEFAULT_PLAN] = activeTotal - PLAN_CODES.filter((c) => c !== DEFAULT_PLAN).reduce((sum, c) => sum + counts[c], 0);
   const monthly = PLAN_CODES.reduce((sum, code) => sum + counts[code] * planDefinition(code).price, 0);
 
-  res.json({ members, summary: { counts, monthly, activeTotal } });
+  const agreement = contract && { name: contract.name, includedPlan: contract.includedPlan, startCycle: contract.startCycle, endCycle: contract.endCycle };
+  res.json({ members, summary: { counts, monthly, activeTotal, contract: agreement } });
 });
 
 // PUT /plans/members

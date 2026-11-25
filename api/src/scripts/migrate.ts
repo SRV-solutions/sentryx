@@ -527,6 +527,14 @@ const migrations: Array<{
       await addColumnIfMissing(qi, "Student", "emailChangeReason", { type: DataTypes.STRING(300), allowNull: true });
     },
   },
+  {
+    // Acuerdos comerciales por colegio (plan incluido, precio pactado y topes) y su copia en cada liquidación cerrada.
+    name: "2026-11-25-school-contracts",
+    up: async (qi) => {
+      await (M.SchoolContract as unknown as { sync: () => Promise<unknown> }).sync();
+      await addColumnIfMissing(qi, "BillingStatement", "contract", { type: DataTypes.JSONB, allowNull: true });
+    },
+  },
 ];
 
 const run = async () => {

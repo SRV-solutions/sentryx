@@ -108,7 +108,21 @@ img { max-width: 100%; display: block; }
   .sidebar a:hover { background: var(--surface-2); }
   .sidebar a.active { background: var(--info-bg); color: var(--primary); }
   .sidebar a .count { margin-left: auto; }
+  /* Categorías del menú (acordeones) */
+  .sidebar .nav-group { display: flex; flex-direction: column; gap: 4px; }
+  .sidebar .nav-group-head {
+    display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px 8px; margin-top: 4px;
+    background: none; border: 0; border-radius: 10px; cursor: pointer; font: inherit; text-align: left;
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-3); font-weight: 700;
+  }
+  .sidebar .nav-group-head:hover { background: var(--surface-2); color: var(--text-2); }
+  .sidebar .nav-group-head .chev { margin-left: auto; flex-shrink: 0; transition: transform 0.15s; }
+  .sidebar .nav-group-head .count + .chev { margin-left: 0; }
+  .sidebar .nav-group-head .count { margin-left: auto; }
+  .sidebar .nav-group-head[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  .sidebar .nav-group-items { display: flex; flex-direction: column; gap: 4px; }
 }
+.more-group { padding: 12px 16px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-3); font-weight: 700; }
 
 /* ---------- Tipografía ---------- */
 .h1 { font-size: 24px; font-weight: 900; letter-spacing: -0.02em; line-height: 1.15; }
@@ -374,6 +388,8 @@ body { overflow-wrap: break-word; }
 .gsearch-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border: 0; background: none; color: inherit; border-radius: 10px; cursor: pointer; font: inherit; }
 .gsearch-item.active, .gsearch-item:hover { background: var(--surface-2); }
 .gsearch-title { font-weight: 700; font-size: 14px; }
+.gsearch-index { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 8px 6px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.gsearch-index .chip { font-size: 12px; padding: 4px 10px; }
 
 /* ---------- SOLVIX, el astronauta de los tutoriales ---------- */
 .solvix { overflow: visible; color: var(--text); }

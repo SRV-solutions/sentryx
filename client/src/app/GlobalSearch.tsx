@@ -5,7 +5,7 @@ import { Search, CornerDownLeft, GraduationCap, Users, BookOpen } from 'lucide-r
 import { useSchool } from '../school/SchoolContext';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../lib/api';
-import { searchHelp, type HelpEntry } from '../school/helpIndex';
+import { searchHelp, visibleHelp, type HelpEntry } from '../school/helpIndex';
 import { Entity, Action } from '../school/permissions';
 import type { Paginated } from '../school/types';
 
@@ -25,6 +25,7 @@ const useDebounced = (value: string, ms = 250) => {
 /**
  * Buscador global (barra superior, Ctrl+K): dónde está cada cosa (índice de ayuda) y, para el personal,
  * alumnos y personas por nombre. Enter abre el primer resultado; flechas para moverse.
+ * Sin escribir nada muestra el índice por secciones, para explorar qué hay en cada una.
  */
 export const GlobalSearch = ({ compact }: { compact?: boolean }) => {
   const navigate = useNavigate();
@@ -33,11 +34,17 @@ export const GlobalSearch = ({ compact }: { compact?: boolean }) => {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const [section, setSection] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const dq = useDebounced(q);
   const ctx = useMemo(() => ({ session, can, isSuperAdmin: !!user?.userData.isSuperAdmin }), [session, can, user]);
   const help = useMemo(() => searchHelp(ctx, q, 6), [ctx, q]);
+  // Índice para explorar sin escribir: las secciones que esta persona puede ver y lo que hay en la elegida.
+  const browsing = !q.trim();
+  const index = useMemo(() => visibleHelp(ctx), [ctx]);
+  const sections = useMemo(() => [...new Set(index.map((e) => e.section))], [index]);
+  const currentSection = section && sections.includes(section) ? section : sections[0];
   const canPeople = !!session && can(Entity.USERS, Action.READ);
   const students = useQuery({
     queryKey: ['search-students', dq],
@@ -52,14 +59,14 @@ export const GlobalSearch = ({ compact }: { compact?: boolean }) => {
     staleTime: 30_000,
   });
   const results: Result[] = useMemo(
-    () => [
+    () => browsing ? index.filter((e) => e.section === currentSection).map((entry) => ({ kind: 'help' as const, entry })) : [
       ...help.map((entry) => ({ kind: 'help' as const, entry })),
       ...(students.data?.data ?? []).map((s) => ({ kind: 'student' as const, s })),
       ...(people.data?.data ?? []).filter((p) => p.roles?.some((r) => r.active)).map((p) => ({ kind: 'person' as const, p })),
     ],
-    [help, students.data, people.data]
+    [browsing, index, currentSection, help, students.data, people.data]
   );
-  useEffect(() => setActive(0), [results.length, q]);
+  useEffect(() => setActive(0), [results.length, q, currentSection]);
 
   // Ctrl+K / Cmd+K enfoca el buscador desde cualquier pantalla.
   useEffect(() => {
@@ -103,7 +110,7 @@ export const GlobalSearch = ({ compact }: { compact?: boolean }) => {
       <input
         ref={inputRef}
         className="input gsearch-input"
-        placeholder={compact ? 'Buscar…' : 'Buscar: notas, boletín, faltas, un alumno…  (Ctrl+K)'}
+        placeholder={compact ? 'Buscar…' : 'Buscar o explorar el índice…  (Ctrl+K)'}
         value={q}
         onChange={(e) => (setQ(e.target.value), setOpen(true))}
         onFocus={() => setOpen(true)}
@@ -112,16 +119,23 @@ export const GlobalSearch = ({ compact }: { compact?: boolean }) => {
         role="combobox"
         aria-expanded={open && results.length > 0}
       />
-      {open && q.trim() && (
+      {open && (
         <div className="gsearch-menu card" role="listbox">
-          {!results.length && <div className="small muted" style={{ padding: 12 }}>{students.isFetching || people.isFetching ? 'Buscando…' : 'Nada por acá. Probá con otra palabra (ej: "notas", "faltas", "boletín").'}</div>}
+          {browsing && (
+            <div className="gsearch-index" aria-label="Secciones del índice">
+              {sections.map((name) => (
+                <button key={name} type="button" className={`chip ${name === currentSection ? 'active' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => setSection(name)}>{name}</button>
+              ))}
+            </div>
+          )}
+          {!browsing && !results.length && <div className="small muted" style={{ padding: 12 }}>{students.isFetching || people.isFetching ? 'Buscando…' : 'Nada por acá. Probá con otra palabra (ej: "notas", "faltas", "boletín").'}</div>}
           {results.map((r, i) => (
             <button key={r.kind === 'help' ? `h-${r.entry.id}` : r.kind === 'student' ? `s-${r.s.id}` : `p-${r.p.id}`} type="button" role="option" aria-selected={i === active} className={`gsearch-item ${i === active ? 'active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => go(r)}>
               {r.kind === 'help' ? <BookOpen size={16} /> : r.kind === 'student' ? <GraduationCap size={16} /> : <Users size={16} />}
               <span className="grow" style={{ minWidth: 0 }}>
                 {r.kind === 'help' && (
                   <>
-                    <span className="gsearch-title">{r.entry.title} <span className="xs muted">· {r.entry.section}</span></span>
+                    <span className="gsearch-title">{r.entry.title} {!browsing && <span className="xs muted">· {r.entry.section}</span>}</span>
                     <span className="xs muted truncate" style={{ display: 'block' }}>{r.entry.description}</span>
                   </>
                 )}
@@ -141,7 +155,7 @@ export const GlobalSearch = ({ compact }: { compact?: boolean }) => {
               {i === active && <CornerDownLeft size={14} className="muted" />}
             </button>
           ))}
-          <div className="xs muted" style={{ padding: '6px 12px', borderTop: '1px solid var(--border)' }}>↑↓ para moverte · Enter para abrir · <a href="/ayuda" onClick={(e) => (e.preventDefault(), setOpen(false), navigate('/ayuda'))}>Ver el índice completo</a></div>
+          <div className="xs muted" style={{ padding: '6px 12px', borderTop: '1px solid var(--border)' }}>{browsing ? 'Elegí una sección o escribí para buscar' : '↑↓ para moverte · Enter para abrir'} · <a href="/ayuda" onClick={(e) => (e.preventDefault(), setOpen(false), navigate('/ayuda'))}>Ver el índice completo</a></div>
         </div>
       )}
     </div>

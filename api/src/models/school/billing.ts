@@ -45,6 +45,8 @@ export class BillingStatement extends Model<InferAttributes<BillingStatement>, I
   declare billableUsers: number;
   declare total: number;
   declare lines: object;
+  /** Acuerdo comercial aplicado, con su cálculo (ContractCharge). null = precio de lista. */
+  declare contract: CreationOptional<object | null>;
   declare closedAt: Date;
 }
 
@@ -58,6 +60,7 @@ BillingStatement.init(
     billableUsers: { type: DataTypes.INTEGER, allowNull: false },
     total: { type: DataTypes.DECIMAL(14, 2), allowNull: false, get() { return Number(this.getDataValue('total')); } },
     lines: { type: DataTypes.JSONB, allowNull: false },
+    contract: { type: DataTypes.JSONB, allowNull: true },
     closedAt: { type: DataTypes.DATE, allowNull: false },
   },
   { sequelize, modelName: 'BillingStatement', tableName: 'BillingStatement', timestamps: false, indexes: [{ unique: true, fields: ['schoolId', 'cycle'] }] }

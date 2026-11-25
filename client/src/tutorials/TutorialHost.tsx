@@ -66,6 +66,9 @@ const visible = (el: HTMLElement) => {
 };
 const findTarget = (target: TutorialStep['target']) => {
   if (!target) return null;
+  // Ítem del menú lateral: puede estar dentro de una categoría cerrada (AppShell la abre al recibir el aviso).
+  const menuHref = /\.sidebar a\[href\^?="([^"]+)"\]/.exec(target.selector)?.[1];
+  if (menuHref) window.dispatchEvent(new CustomEvent('sentryx:nav-reveal', { detail: menuHref }));
   let els: HTMLElement[] = [];
   try {
     els = [...document.querySelectorAll<HTMLElement>(target.selector)].filter(visible);

@@ -25,6 +25,7 @@ import { FileAsset, ClassroomPost } from './school/classroom';
 import { AccessPeriod, BillingStatement } from './school/billing';
 import { Channel, ChannelMessage, ChannelRead, ChannelMute } from './school/channels';
 import { PlanAssignment, PlanRequest } from './school/plans';
+import { SchoolContract } from './school/contracts';
 import { StaffPosition, PayrollReceipt } from './school/staff';
 import { TeacherAbsence } from './school/absences';
 import { SchoolEvent, EventManager, EventPost } from './school/events';
@@ -199,5 +200,5 @@ export {
   Channel, ChannelMessage, ChannelRead, ChannelMute,
   PlanAssignment, PlanRequest, StaffPosition, PayrollReceipt, TeacherAbsence, SchoolEvent, EventManager, EventPost,
   SubjectProgram, ProgramUnit, Quiz, QuizAssignment, QuizAttempt, LiveGame, LivePlayer, LiveAnswer,
-  ConductRecord,
+  ConductRecord, SchoolContract,
 };

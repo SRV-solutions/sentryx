@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Check, X } from 'lucide-react';
 import { apiGet, apiSend } from '../../lib/api';
@@ -8,6 +8,7 @@ import { Avatar, Badge, Card, Chips, Empty, ErrorBox, PageHeader, Skeleton, Tabs
 import { Entity, Action } from '../../school/permissions';
 import { PLAN_CODES, PLAN_NAMES, PLAN_TONES, PlanCode, PlanInfo, ars, formatBytesShort } from '../../school/plans';
 import type { Category } from '../../school/types';
+import { cycleLabel } from '../../school/contracts';
 
 interface Member {
   userId: number;
@@ -20,7 +21,7 @@ interface Member {
   storageUsed: number;
   storageLimit: number;
 }
-interface MembersResponse { members: Member[]; summary: { counts: Record<PlanCode, number>; monthly: number; activeTotal: number } }
+interface MembersResponse { members: Member[]; summary: { counts: Record<PlanCode, number>; monthly: number; activeTotal: number; contract?: { name: string; includedPlan: PlanCode; startCycle: string; endCycle: string } | null } }
 interface PlanRequestRow {
   id: number; userId: number; plan: PlanCode; note: string | null; status: 'PENDIENTE' | 'APROBADA' | 'RECHAZADA'; createdAt: string; currentPlan: PlanCode;
   User: { firstName: string; lastName: string; avatar: string | null };
@@ -67,6 +68,13 @@ const PeopleTab = ({ catalog }: { catalog: PlanInfo[] }) => {
 
   return (
     <div className="stack">
+      {summary?.contract && (
+        <div className="alert alert-ok small">
+          <div>
+            <b>{summary.contract.name}:</b> hasta {cycleLabel(summary.contract.endCycle)}, todo el colegio tiene incluido el plan <b>{PLAN_NAMES[summary.contract.includedPlan]}</b>. No hace falta asignarlo persona por persona; lo que se paga está en <Link to="/facturacion">Facturación</Link>.
+          </div>
+        </div>
+      )}
       {summary && (
         <div className="grid grid-2 grid-4">
           {PLAN_CODES.map((code) => {

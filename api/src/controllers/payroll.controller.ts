@@ -8,7 +8,7 @@ import { PayrollReceipt, FileAsset, User, sequelize } from '../models';
 import { asyncHandler, badRequest, forbidden, notFound } from '../lib/http';
 import { DEFAULT_PLAN, PlanFeature, featuresOf, minimumPlanFor } from '../constants/plans';
 import { Entity, Action } from '../constants/permissions';
-import { currentPlans } from '../services/plans';
+import { effectivePlans } from '../services/plans';
 import { signFiles, deleteFile } from '../services/files';
 import { notify } from '../services/notifications';
 import { audit } from '../services/audit';
@@ -21,7 +21,7 @@ const periodLabel = (period: string) => `${MONTHS[Number(period.slice(5)) - 1]} 
 
 /** El recibo solo se emite a quien tiene el plan que lo incluye (es lo que se le cobra). */
 const hasPayrollPlan = async (schoolId: number, userId: number) =>
-  featuresOf((await currentPlans(schoolId, [userId])).get(userId) ?? DEFAULT_PLAN).has(PlanFeature.PAYROLL);
+  featuresOf((await effectivePlans(schoolId, [userId])).get(userId) ?? DEFAULT_PLAN).has(PlanFeature.PAYROLL);
 
 /** El archivo tiene que ser un PDF de recibo que subió esta misma persona y que todavía no se usó. */
 const payrollFile = async (session: SchoolSession, fileId: number) => {
@@ -66,7 +66,7 @@ export const listReceipts = asyncHandler(async (req, res) => {
     limit: 2000,
   });
   const members = await staffMembers(session.schoolId);
-  const plans = await currentPlans(session.schoolId, [...members.keys()]);
+  const plans = await effectivePlans(session.schoolId, [...members.keys()]);
   const staff = [...members.values()]
     .map(({ user }) => ({
       userId: user.id,
@@ -101,7 +101,7 @@ export const createReceiptsInBulk = asyncHandler(async (req, res) => {
   const { period, kind, fileIds } = req.body as z.infer<typeof Validator.createReceiptsInBulk.body>;
   const members = await staffMembers(session.schoolId);
   const byDni = new Map([...members.values()].filter(({ user }) => user.dni).map(({ user }) => [user.dni!.replace(/\D/g, ''), user]));
-  const plans = await currentPlans(session.schoolId, [...members.keys()]);
+  const plans = await effectivePlans(session.schoolId, [...members.keys()]);
   const created: Array<{ fileId: number; userId: number; name: string }> = [];
   const unmatched: Array<{ fileId: number; fileName: string; reason: string }> = [];
 

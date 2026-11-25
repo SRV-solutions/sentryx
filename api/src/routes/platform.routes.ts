@@ -17,6 +17,11 @@ router.post('/schools', authorize(Entity.SCHOOLS, Action.CREATE), validate(Platf
 router.patch('/schools/:id', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.updateSchool), PlatformController.updateSchool);
 router.get('/schools/:id/deletion', authorize(Entity.SCHOOLS, Action.DELETE), validate(PlatformValidator.deletionSummary), PlatformController.getDeletionSummary);
 router.delete('/schools/:id', authorize(Entity.SCHOOLS, Action.DELETE), validate(PlatformValidator.deleteSchool), PlatformController.deleteSchool);
+// Acuerdos comerciales: plan incluido, precio pactado y topes de cada colegio por período
+router.get('/schools/:id/contracts', authorize(Entity.SCHOOLS, Action.READ), validate(PlatformValidator.listContracts), PlatformController.listContracts);
+router.post('/schools/:id/contracts', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.createContract), PlatformController.createContract);
+router.patch('/contracts/:id', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.updateContract), PlatformController.updateContract);
+router.delete('/contracts/:id', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.deleteContract), PlatformController.deleteContract);
 router.get('/superadmins', authorize(Entity.SCHOOLS, Action.CREATE), PlatformController.listSuperadmins);
 router.post('/superadmins', authorize(Entity.SCHOOLS, Action.CREATE), validate(PlatformValidator.createSuperadmin), PlatformController.createSuperadmin);
 router.get('/billing', authorize(Entity.PLATFORM_BILLING, Action.READ), validate(PlatformValidator.getPlatformBilling), PlatformController.getPlatformBilling);

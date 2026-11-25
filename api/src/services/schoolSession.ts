@@ -1,6 +1,8 @@
 import { Op } from 'sequelize';
 import { UserRole, AcademicYear, Division, TeachingAssignment, StudentGuardian, Student, Enrollment, School, Level, PlanAssignment } from '../models';
 import { PlanCode, PlanFeature, DEFAULT_PLAN, featuresOf } from '../constants/plans';
+import { contractFor, higherPlan } from './contracts';
+import { cycleOf } from '../lib/cycles';
 import { RoleCode, SchoolRole, Category, isStaffRole } from '../constants/roles';
 import { loadRoles, isSchoolWideRole, categoryOfRoles } from './roleRegistry';
 import { Entity, Action, PermissionKey, permissionKey } from '../constants/permissions';
@@ -70,7 +72,7 @@ export const currentAcademicYear = async (schoolId: number) =>
 
 const buildSchoolSession = async (userId: number, schoolId: number, superAdmin: boolean): Promise<SchoolSession> => {
   await loadRoles();
-  const [userRoles, academicYear, guardianLinks, planAssignment] = await Promise.all([
+  const [userRoles, academicYear, guardianLinks, planAssignment, contract] = await Promise.all([
     UserRole.findAll({ where: { userId, schoolId, active: true } }),
     currentAcademicYear(schoolId),
     StudentGuardian.findAll({
@@ -79,8 +81,10 @@ const buildSchoolSession = async (userId: number, schoolId: number, superAdmin: 
       attributes: ['studentId'],
     }),
     PlanAssignment.findOne({ where: { schoolId, userId, endedAt: null }, attributes: ['plan'], raw: true }),
+    contractFor(schoolId, cycleOf()),
   ]);
-  const plan: PlanCode = superAdmin ? 'INTEGRAL' : planAssignment?.plan ?? DEFAULT_PLAN;
+  // Con un acuerdo comercial vigente, todo el colegio tiene al menos el plan que incluye.
+  const plan: PlanCode = superAdmin ? 'INTEGRAL' : higherPlan(planAssignment?.plan ?? DEFAULT_PLAN, contract?.includedPlan ?? DEFAULT_PLAN);
   const features = featuresOf(plan);
 
   const roles = [...new Set(userRoles.map((userRole) => userRole.role as SchoolRole))];

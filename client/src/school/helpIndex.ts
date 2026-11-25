@@ -101,6 +101,7 @@ export const HELP_INDEX: HelpEntry[] = [
 
   // --- Plataforma (equipo Sentryx) ---
   { id: 'plataforma', title: 'Colegios de la plataforma', description: 'Alta, suspensión y eliminación de colegios.', path: '/plataforma', section: 'Plataforma', keywords: ['plataforma', 'colegios', 'alta de colegio', 'superadmin', 'eliminar colegio'], show: (c) => c.isSuperAdmin },
+  { id: 'plataforma-acuerdos', title: 'Acuerdos comerciales y topes', description: 'Colegios → Acuerdo y topes: plan incluido para todo el colegio, precio por persona o monto fijo mensual, tope de personas y de alumnos, por período (este año o el que viene).', path: '/plataforma', section: 'Plataforma', keywords: ['acuerdo', 'acuerdos', 'contrato', 'promoción', 'oferta', 'lanzamiento', 'precio especial', 'monto fijo', 'tope', 'topes', 'descuento', 'plan del colegio'], show: (c) => c.isSuperAdmin },
   { id: 'plataforma-fact', title: 'Facturación global', description: 'Lo que paga cada colegio.', path: '/plataforma/facturacion', section: 'Plataforma', keywords: ['facturación global', 'cobros', 'todos los colegios'], show: (c) => c.isSuperAdmin },
   { id: 'plataforma-reportes', title: 'Reportes de usuarios', description: 'Problemas y sugerencias que reportan los usuarios.', path: '/plataforma/reportes', section: 'Plataforma', keywords: ['reportes', 'problemas', 'soporte', 'sugerencias'], show: (c) => c.isSuperAdmin },
 ];

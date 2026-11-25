@@ -7,6 +7,8 @@ import { PlanAssignment, sequelize } from '../models';
 import { DEFAULT_PLAN, PlanCode, planDefinition } from '../constants/plans';
 import { audit } from './audit';
 import { invalidateSchoolSession } from './schoolSession';
+import { contractFor, higherPlan } from './contracts';
+import { cycleOf } from '../lib/cycles';
 
 /** Plan vigente de cada usuario (los que no figuran están en el Básico). */
 export const currentPlans = async (schoolId: number, userIds?: number[]): Promise<Map<number, PlanCode>> => {
@@ -16,6 +18,19 @@ export const currentPlans = async (schoolId: number, userIds?: number[]): Promis
     raw: true,
   });
   return new Map(open.map((row) => [row.userId, row.plan]));
+};
+
+/** Plan que el acuerdo comercial vigente le incluye a todo el colegio (null si no hay acuerdo este mes). */
+export const includedPlanOf = async (schoolId: number): Promise<PlanCode | null> => (await contractFor(schoolId, cycleOf()))?.includedPlan ?? null;
+
+/**
+ * Plan EFECTIVO de cada persona: el suyo o, si es mayor, el que incluye el acuerdo del colegio.
+ * Es el que hay que mirar para saber si alguien tiene una función; `currentPlans` es el plan asignado.
+ */
+export const effectivePlans = async (schoolId: number, userIds?: number[]) => {
+  const [personal, included] = await Promise.all([currentPlans(schoolId, userIds), includedPlanOf(schoolId)]);
+  const floor = included ?? DEFAULT_PLAN;
+  return { get: (userId: number): PlanCode => higherPlan(personal.get(userId) ?? DEFAULT_PLAN, floor) };
 };
 
 export const currentPlanOf = async (schoolId: number, userId: number): Promise<PlanCode> =>

@@ -7,7 +7,9 @@ import { z } from 'zod';
 import { deletionSummary, deleteSchoolPermanently } from '../services/schoolDeletion';
 import { PLAN_CATALOG, DEFAULT_PLAN } from '../constants/plans';
 import { QueryTypes } from 'sequelize';
-import { School, UserRole, sequelize } from '../models';
+import { Op } from 'sequelize';
+import { School, UserRole, SchoolContract, AccessPeriod, Student, sequelize } from '../models';
+import { priceContract } from '../services/contracts';
 import { asyncHandler, notFound, conflict } from '../lib/http';
 import { createSchool } from '../services/schoolSetup';
 import { findOrCreatePerson, sendWelcome, isTechEmail, loginLink } from '../services/accounts';
@@ -16,7 +18,7 @@ import { publicSchool } from '../services/branding';
 import { invalidateSchoolSession } from '../services/schoolSession';
 import { audit } from '../services/audit';
 import { env } from '../config/env';
-import { schoolBody } from '../validators/platform.validator';
+import { schoolBody, contractBody } from '../validators/platform.validator';
 import { RoleCode } from '../constants/roles';
 import { grantPlatformRole } from '../services/rbac';
 import { User } from '../models';
@@ -42,12 +44,21 @@ export const listSchools = asyncHandler(async (_req, res) => {
                 WHERE m."schoolId" = s.id AND m.role = 'REPRESENTANTE_LEGAL' AND m.active) AS "legalReps"
          FROM "School" s ORDER BY s.name`,
       { type: QueryTypes.SELECT, replacements: { defaultPlan: DEFAULT_PLAN } }
-    )) as Array<Record<string, unknown> & { id: number; activeUsers: number }>;
+    )) as Array<Record<string, unknown> & { id: number; activeUsers: number; students: number; estimatedMonthly: number }>;
+    // Con un acuerdo vigente, el estimado es el precio pactado (no la suma de los planes a precio de lista).
+    const now = cycleOf();
+    const contracts = new Map((await SchoolContract.findAll({ where: { startCycle: { [Op.lte]: now }, endCycle: { [Op.gte]: now } } })).map((c) => [c.schoolId, c]));
     res.json(
-      rows.map((r) => ({
+      rows.map((r) => {
+        const c = contracts.get(r.id);
+        const charge = c ? priceContract(c, { people: r.activeUsers, students: r.students }) : null;
+        return {
         ...r,
+        estimatedMonthly: charge ? charge.total : r.estimatedMonthly,
+        contract: charge,
         legalReps: ((r.legalReps as Array<{ email: string }> | null) ?? []).map((x) => ({ ...x, email: isTechEmail(x.email) ? null : x.email })),
-      }))
+        };
+      })
     );
   });
 
@@ -94,10 +105,101 @@ export const getPlatformBilling = asyncHandler(async (req, res) => {
     const rows = [];
     for (const s of schools) {
       const b = await billingFor(s.id, cycle);
-      rows.push({ schoolId: s.id, name: s.name, active: s.active, status: b.status, billableUsers: b.billableUsers, activeNow: b.activeNow, byCategory: b.byCategory, byPlan: b.byPlan, total: b.total });
+      rows.push({ schoolId: s.id, name: s.name, active: s.active, status: b.status, billableUsers: b.billableUsers, activeNow: b.activeNow, byCategory: b.byCategory, byPlan: b.byPlan, total: b.total, contract: b.contract && { name: b.contract.name, listTotal: b.contract.listTotal } });
     }
     res.json({ cycle, currentCycle: cycleOf(), unitPrice: env.BILLING_PRICE_ARS, schools: rows, billableUsers: rows.reduce((t, r) => t + r.billableUsers, 0), total: rows.reduce((t, r) => t + r.total, 0) });
   });
+
+// ---------- Acuerdos comerciales (plan incluido, precio pactado y topes por período) ----------
+
+type ContractInput = z.infer<typeof contractBody>;
+
+/** Deja solo los campos que corresponden a la modalidad y a los topes elegidos. */
+const contractFields = (input: ContractInput) => ({
+  name: input.name,
+  startCycle: input.startCycle,
+  endCycle: input.endCycle,
+  includedPlan: input.includedPlan,
+  pricingMode: input.pricingMode,
+  pricePerPerson: input.pricingMode === 'PER_PERSON' ? input.pricePerPerson ?? null : null,
+  monthlyAmount: input.pricingMode === 'FLAT' ? input.monthlyAmount ?? null : null,
+  maxPeople: input.maxPeople ?? null,
+  extraPersonPrice: input.maxPeople ? input.extraPersonPrice ?? null : null,
+  maxStudents: input.maxStudents ?? null,
+  extraStudentPrice: input.maxStudents ? input.extraStudentPrice ?? null : null,
+  notes: input.notes || null,
+});
+
+/** Un colegio no puede tener dos acuerdos en el mismo mes. */
+const assertNoOverlap = async (schoolId: number, input: ContractInput, exceptId?: number) => {
+  const other = await SchoolContract.findOne({
+    where: { schoolId, startCycle: { [Op.lte]: input.endCycle }, endCycle: { [Op.gte]: input.startCycle }, ...(exceptId ? { id: { [Op.ne]: exceptId } } : {}) },
+  });
+  if (other) throw conflict(`Ese período se pisa con el acuerdo "${other.name}" (${other.startCycle} a ${other.endCycle}). Cambiá las fechas o editá ese acuerdo.`);
+};
+
+/** Personas con acceso y alumnos activos hoy: lo que se compara con los topes. */
+const usageNow = async (schoolId: number) => {
+  const [people, students] = await Promise.all([AccessPeriod.count({ where: { schoolId, endedAt: null } }), Student.count({ where: { schoolId, active: true } })]);
+  return { people, students };
+};
+
+/** Acuerdos de un colegio, con lo que daría cada uno con las personas y los alumnos de hoy. */
+// GET /schools/:id/contracts
+export const listContracts = asyncHandler(async (req, res) => {
+  const school = await School.findByPk(Number(req.params.id), { attributes: ['id', 'name'] });
+  if (!school) throw notFound();
+  const [contracts, usage] = await Promise.all([SchoolContract.findAll({ where: { schoolId: school.id }, order: [['startCycle', 'DESC']] }), usageNow(school.id)]);
+  const now = cycleOf();
+  res.json({
+    currentCycle: now,
+    usage,
+    listPrices: Object.fromEntries(PLAN_CATALOG.map((p) => [p.code, p.price])),
+    contracts: contracts.map((c) => ({
+      ...c.toJSON(),
+      status: c.endCycle < now ? 'ENDED' : c.startCycle > now ? 'UPCOMING' : 'ACTIVE',
+      estimate: priceContract(c, usage),
+    })),
+  });
+});
+
+// POST /schools/:id/contracts
+export const createContract = asyncHandler(async (req, res) => {
+  const school = await School.findByPk(Number(req.params.id), { attributes: ['id'] });
+  if (!school) throw notFound();
+  const input = req.body as ContractInput;
+  await assertNoOverlap(school.id, input);
+  const contract = await SchoolContract.create({ schoolId: school.id, ...contractFields(input), createdById: req.user!.id });
+  await audit({ schoolId: school.id, userId: req.user!.id, entity: 'SchoolContract', entityId: contract.id, action: 'create', after: contractFields(input) });
+  // El plan incluido cambia las funciones de todo el colegio.
+  invalidateSchoolSession();
+  res.status(201).json(contract);
+});
+
+// PATCH /contracts/:id
+export const updateContract = asyncHandler(async (req, res) => {
+  const contract = await SchoolContract.findByPk(Number(req.params.id));
+  if (!contract) throw notFound();
+  const input = req.body as ContractInput;
+  await assertNoOverlap(contract.schoolId, input, contract.id);
+  const before = contractFields(contract as unknown as ContractInput);
+  await contract.update(contractFields(input));
+  await audit({ schoolId: contract.schoolId, userId: req.user!.id, entity: 'SchoolContract', entityId: contract.id, action: 'update', before, after: contractFields(input) });
+  invalidateSchoolSession();
+  res.json(contract);
+});
+
+/** Borra un acuerdo. Los meses ya cerrados conservan el suyo: quedó copiado en la liquidación. */
+// DELETE /contracts/:id
+export const deleteContract = asyncHandler(async (req, res) => {
+  const contract = await SchoolContract.findByPk(Number(req.params.id));
+  if (!contract) throw notFound();
+  const before = contractFields(contract as unknown as ContractInput);
+  await contract.destroy();
+  await audit({ schoolId: contract.schoolId, userId: req.user!.id, entity: 'SchoolContract', entityId: contract.id, action: 'delete', before });
+  invalidateSchoolSession();
+  res.status(204).end();
+});
 
 /** Qué se borraría al eliminar un colegio (se muestra antes de confirmar). */
 // GET /schools/:id/deletion

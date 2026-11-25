@@ -10,7 +10,7 @@ import { asyncHandler, badRequest, forbidden, notFound } from '../lib/http';
 import { Entity, Action } from '../constants/permissions';
 import { PlanFeature, DEFAULT_PLAN, featuresOf, minimumPlanFor } from '../constants/plans';
 import { SchoolSession } from '../services/schoolSession';
-import { currentPlans } from '../services/plans';
+import { effectivePlans } from '../services/plans';
 import { nationalHolidays } from '../services/holidays';
 import { signFiles, deleteFile } from '../services/files';
 import { notify } from '../services/notifications';
@@ -187,7 +187,7 @@ export const setManagers = asyncHandler(async (req, res) => {
   const notStaff = userIds.filter((id) => !staff.has(id));
   if (notStaff.length) throw badRequest('Los encargados tienen que ser parte del personal del colegio.');
   // Cada encargado usa el espacio del acto: necesita el plan que lo incluye.
-  const plans = await currentPlans(session.schoolId, userIds);
+  const plans = await effectivePlans(session.schoolId, userIds);
   const withoutPlan = userIds.filter((id) => !featuresOf(plans.get(id) ?? DEFAULT_PLAN).has(PlanFeature.EVENTS));
   if (withoutPlan.length) {
     const names = withoutPlan.map((id) => `${staff.get(id)!.user.firstName} ${staff.get(id)!.user.lastName}`).join(', ');

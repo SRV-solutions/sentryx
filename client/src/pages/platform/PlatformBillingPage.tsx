@@ -11,7 +11,7 @@ interface Overview {
   unitPrice: number;
   billableUsers: number;
   total: number;
-  schools: Array<{ schoolId: number; name: string; active: boolean; status: 'OPEN' | 'CLOSED'; billableUsers: number; activeNow: number; total: number }>;
+  schools: Array<{ schoolId: number; name: string; active: boolean; status: 'OPEN' | 'CLOSED'; billableUsers: number; activeNow: number; total: number; contract: { name: string; listTotal: number } | null }>;
 }
 
 const ars = (n: number) => n.toLocaleString('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 });
@@ -52,7 +52,7 @@ export default function PlatformBillingPage() {
           <div className="card card-pad" style={{ background: '#000', color: '#fff', border: 0, backgroundImage: 'radial-gradient(120% 140% at 0% 0%, rgba(11,120,251,.55), transparent 55%), radial-gradient(120% 140% at 100% 0%, rgba(246,149,10,.45), transparent 55%)' }}>
             <div className="small" style={{ opacity: 0.8 }}>{d.cycle === d.currentCycle ? 'Estimado' : 'Total'} · {monthName(d.cycle)}</div>
             <div style={{ fontSize: 40, fontWeight: 900, lineHeight: 1.1, margin: '6px 0' }}>{ars(d.total)}</div>
-            <div className="small" style={{ opacity: 0.85 }}>{d.billableUsers} usuarios · {d.schools.length} colegios · {ars(d.unitPrice)} por usuario</div>
+            <div className="small" style={{ opacity: 0.85 }}>{d.billableUsers} usuarios · {d.schools.length} colegios · lista desde {ars(d.unitPrice)} por usuario</div>
           </div>
           <div className="table-wrap card">
             <table className="table">
@@ -60,7 +60,7 @@ export default function PlatformBillingPage() {
               <tbody>
                 {d.schools.map((s) => (
                   <tr key={s.schoolId}>
-                    <td>{s.name} {!s.active && <Badge tone="danger">Suspendido</Badge>} {s.status === 'CLOSED' && <Badge tone="ok">Cerrado</Badge>}</td>
+                    <td>{s.name} {!s.active && <Badge tone="danger">Suspendido</Badge>} {s.status === 'CLOSED' && <Badge tone="ok">Cerrado</Badge>} {s.contract && <Badge tone="info">{s.contract.name}</Badge>}</td>
                     <td style={{ textAlign: 'right' }}>{s.billableUsers}</td>
                     <td style={{ textAlign: 'right', fontWeight: 700 }}>{ars(s.total)}</td>
                   </tr>

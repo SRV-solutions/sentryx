@@ -1,5 +1,5 @@
-import { ReactNode, useCallback, useMemo, useState } from 'react';
-import { NavLink, Link, useNavigate } from 'react-router-dom';
+import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, Moon, Sun, MoreHorizontal, LogOut, ChevronDown, Check, Layers, LifeBuoy, Smartphone } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -7,7 +7,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useSchool } from '../school/SchoolContext';
 import { useSocketEvent } from '../context/SocketContext';
 import { apiGet, apiSend } from '../lib/api';
-import { buildNav, NavItem } from './nav';
+import { buildNav, groupOf, NAV_GROUPS, NavGroup, NavItem } from './nav';
 import { Sheet, timeAgo, Empty, useToast, Avatar } from '../ui';
 import { ReportProblemSheet } from '../school/ReportProblem';
 import { TakeToPhoneSheet } from '../school/TakeToPhoneSheet';
@@ -16,6 +16,17 @@ import { TutorialHost } from '../tutorials/TutorialHost';
 import { GlobalSearch } from './GlobalSearch';
 
 const SRV_LOGO = 'https://wearesrv.com/srv-logo-96.webp';
+
+/** Con más secciones que estas, el menú lateral se agrupa por categorías. */
+const FLAT_NAV_MAX = 8;
+const NAV_GROUPS_KEY = 'sentryx.navGroups';
+const readOpenGroups = (): Partial<Record<NavGroup, boolean>> => {
+  try {
+    return JSON.parse(localStorage.getItem(NAV_GROUPS_KEY) ?? '{"dia":true}');
+  } catch {
+    return { dia: true };
+  }
+};
 
 interface NotificationRow {
   notificationId: number;
@@ -53,6 +64,7 @@ export const AppShell = ({ children, title }: { children: ReactNode; title?: str
   const { darkMode, toggleTheme } = useTheme() as { darkMode: boolean; toggleTheme: () => void };
   const { session, can, schools, switchSchool, levelId, switchLevel } = useSchool();
   const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
   const toast = useToast();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -60,6 +72,7 @@ export const AppShell = ({ children, title }: { children: ReactNode; title?: str
   const [schoolOpen, setSchoolOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState(readOpenGroups);
 
   const nav = useMemo(() => buildNav({ session, can, isSuperAdmin }), [session, can, isSuperAdmin]);
   // El estudiante ya tiene "Mi perfil" (su ficha: materias, notas, convivencia); su cuenta es "Mi cuenta".
@@ -137,10 +150,48 @@ export const AppShell = ({ children, title }: { children: ReactNode; title?: str
       <span style={{ width: size, height: size, flexShrink: 0, display: 'inline-flex' }}><Avatar name={session?.school.name ?? '?'} size="sm" /></span>
     );
 
-  const sections: Array<[NavItem['section'], string]> = [
-    ['school', session?.school.name ?? 'Escuela'],
-    ['platform', 'Plataforma Sentryx'],
-  ];
+  // ---------- Menú lateral por categorías ----------
+  const grouped = nav.length > FLAT_NAV_MAX;
+  const isOnItem = (item: NavItem) => location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
+  const setGroup = useCallback((key: NavGroup, open: boolean) => {
+    setOpenGroups((prev) => {
+      if (prev[key] === open) return prev;
+      const next = { ...prev, [key]: open };
+      try {
+        localStorage.setItem(NAV_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        /* sin almacenamiento: el estado dura lo que dura la pestaña */
+      }
+      return next;
+    });
+  }, []);
+  // La categoría de la pantalla actual siempre queda abierta.
+  const activeGroup = nav.filter(isOnItem).map(groupOf).find(Boolean) ?? null;
+  useEffect(() => {
+    if (activeGroup) setGroup(activeGroup, true);
+  }, [activeGroup, setGroup]);
+  // Los tutoriales señalan ítems del menú: se abre la categoría donde está.
+  useEffect(() => {
+    const reveal = (e: Event) => {
+      const href = (e as CustomEvent<string>).detail;
+      const item = nav.find((i) => i.to === href || (href.endsWith('/') && i.to.startsWith(href)));
+      const group = item && groupOf(item);
+      if (group) setGroup(group, true);
+    };
+    window.addEventListener('sentryx:nav-reveal', reveal);
+    return () => window.removeEventListener('sentryx:nav-reveal', reveal);
+  }, [nav, setGroup]);
+
+  const navLink = (item: NavItem) => (
+    <NavLink key={item.to} to={item.to} end={exactOnly(item)} className={({ isActive }) => (isActive ? 'active' : '')}>
+      <item.icon size={19} />
+      {item.label}
+      {item.soon && <span className="badge badge-accent" style={{ marginLeft: 'auto', fontSize: 10, padding: '1px 6px' }}>Pronto</span>}
+      {badgeFor(item) > 0 && <span className="count">{badgeFor(item)}</span>}
+    </NavLink>
+  );
+  const ungrouped = nav.filter((i) => !groupOf(i));
+  const navGroups = NAV_GROUPS.map((g) => ({ ...g, items: nav.filter((i) => groupOf(i) === g.key) })).filter((g) => g.items.length);
 
   return (
     <div className="shell">
@@ -165,23 +216,27 @@ export const AppShell = ({ children, title }: { children: ReactNode; title?: str
             {canSwitch && <ChevronDown size={16} className="muted" />}
           </button>
         )}
-        {sections.map(([key, label]) => {
-          const items = nav.filter((i) => i.section === key);
-          if (!items.length) return null;
-          return (
-            <div key={key}>
-              <div className="section truncate">{label}</div>
-              {items.map((item) => (
-                <NavLink key={item.to} to={item.to} end={exactOnly(item)} className={({ isActive }) => (isActive ? 'active' : '')}>
-                  <item.icon size={19} />
-                  {item.label}
-                  {item.soon && <span className="badge badge-accent" style={{ marginLeft: 'auto', fontSize: 10, padding: '1px 6px' }}>Pronto</span>}
-                  {badgeFor(item) > 0 && <span className="count">{badgeFor(item)}</span>}
-                </NavLink>
-              ))}
-            </div>
-          );
-        })}
+        {!grouped && nav.map(navLink)}
+        {grouped && (
+          <>
+            {ungrouped.filter((i) => i.to !== '/ayuda').map(navLink)}
+            {navGroups.map((g) => {
+              const open = !!openGroups[g.key];
+              const pending = g.items.reduce((sum, i) => sum + badgeFor(i), 0);
+              return (
+                <div key={g.key} className="nav-group">
+                  <button type="button" className="nav-group-head" aria-expanded={open} onClick={() => setGroup(g.key, !open)}>
+                    <span className="truncate">{g.label}</span>
+                    {!open && pending > 0 && <span className="count">{pending}</span>}
+                    <ChevronDown size={15} className="chev" />
+                  </button>
+                  {open && <div className="nav-group-items">{g.items.map(navLink)}</div>}
+                </div>
+              );
+            })}
+            {ungrouped.filter((i) => i.to === '/ayuda').map(navLink)}
+          </>
+        )}
         <div style={{ marginTop: 'auto' }}>
           <NavLink to="/perfil/me" className={({ isActive }) => (isActive ? 'active' : '')}>
             <Avatar name={meName} src={user?.userData.avatar} size="sm" /> <span className="truncate">{accountLabel}</span>
@@ -216,8 +271,8 @@ export const AppShell = ({ children, title }: { children: ReactNode; title?: str
           ) : (
             <img src={SRV_LOGO} alt="" width={26} height={26} className="hide-desktop" />
           )}
-          <div className="topbar-title hide-mobile">{title ?? (levelName ? `${session?.school.name} · ${levelName}` : session?.school.name) ?? 'Sentryx'}</div>
           <div className="hide-mobile" style={{ flex: '0 1 420px', minWidth: 0 }}><GlobalSearch /></div>
+          <div className="topbar-title hide-mobile">{title ?? (levelName ? `${session?.school.name} · ${levelName}` : session?.school.name) ?? 'Sentryx'}</div>
           <div className="hide-desktop" style={{ flex: '0 1 160px', minWidth: 0 }}><GlobalSearch compact /></div>
           <button className="icon-btn" onClick={toggleTheme} aria-label={darkMode ? 'Modo claro' : 'Modo oscuro'}>
             {darkMode ? <Sun size={20} /> : <Moon size={20} />}
@@ -253,14 +308,23 @@ export const AppShell = ({ children, title }: { children: ReactNode; title?: str
 
       <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} title="Más opciones">
         <div className="list card" style={{ overflow: 'hidden' }}>
-          {mobileMore.map((item) => (
-            <Link key={item.to} to={item.to} className="list-item" onClick={() => setMoreOpen(false)}>
-              <item.icon size={20} />
-              <span className="grow">{item.label}</span>
-              {item.soon && <span className="badge badge-accent">Pronto</span>}
-              {badgeFor(item) > 0 && <span className="count">{badgeFor(item)}</span>}
-            </Link>
-          ))}
+          {[{ key: null, label: '' }, ...NAV_GROUPS].map((g) => {
+            const items = mobileMore.filter((i) => groupOf(i) === g.key);
+            if (!items.length) return null;
+            return (
+              <div key={g.key ?? 'sueltos'}>
+                {g.label && <div className="more-group">{g.label}</div>}
+                {items.map((item) => (
+                  <Link key={item.to} to={item.to} className="list-item" onClick={() => setMoreOpen(false)}>
+                    <item.icon size={20} />
+                    <span className="grow">{item.label}</span>
+                    {item.soon && <span className="badge badge-accent">Pronto</span>}
+                    {badgeFor(item) > 0 && <span className="count">{badgeFor(item)}</span>}
+                  </Link>
+                ))}
+              </div>
+            );
+          })}
           <a href="#" className="list-item" onClick={(e) => (e.preventDefault(), setMoreOpen(false), setPhoneOpen(true))}>
             <Smartphone size={20} /> <span className="grow">Sentryx en el celular</span>
           </a>

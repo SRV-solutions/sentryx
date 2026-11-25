@@ -166,6 +166,7 @@ Cada persona del colegio tiene un plan. La Representante Legal los cambia desde 
 - **Familias:** con planes superiores solo *ven* más cosas: el calendario, los programas de sus hijos y los resultados de los juegos.
 - **A quién se cobra:** al personal, a cada familiar con acceso y a los estudiantes de **Secundario** con cuenta. Los alumnos de Inicial y Primario no se cobran. Cada persona se cobra una vez, aunque tenga varios roles o varios hijos. La regla está en `currentAccess` (`api/src/services/billing.ts`).
 - **Facturación:** se cobra el mes completo del plan **más alto** que la persona tuvo en el mes. El historial queda en `PlanAssignment`.
+- **Acuerdos comerciales:** desde *Plataforma → Colegios → Acuerdo y topes*, el equipo de Sentryx define para un colegio y un período (por ejemplo, todo 2027) qué plan tiene incluido todo el colegio, cuánto paga (precio por persona o monto fijo mensual) y los topes de personas y de alumnos con el precio del excedente. Mientras rige, reemplaza al precio de lista en la facturación; cada mes cerrado guarda su copia. El modelo es `SchoolContract` y la cuenta está en `priceContract` (`api/src/services/contracts.ts`).
 - **Juegos en vivo:**
   - Los alumnos entran desde `/jugar` con el PIN y un apodo, sin cuenta.
   - El estado se consulta cada segundo.

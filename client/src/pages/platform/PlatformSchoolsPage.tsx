@@ -1,12 +1,14 @@
 import { FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Building2, Copy, ExternalLink, Users, GraduationCap, Trash2, AlertTriangle } from 'lucide-react';
+import { Plus, Building2, Copy, ExternalLink, Users, GraduationCap, Trash2, AlertTriangle, Handshake } from 'lucide-react';
 import { apiGet, apiSend, setSchoolId } from '../../lib/api';
 import { useSchool } from '../../school/SchoolContext';
 import { Badge, Empty, ErrorBox, Field, PageHeader, Sheet, Skeleton, useToast, fmtDate } from '../../ui';
 import { CredentialsSheet, type Credential } from '../../school/CredentialsSheet';
 import type { LevelType } from '../../school/types';
+import { SchoolContractsSheet } from './SchoolContracts';
+import { periodLabel, termsLabel, type ContractCharge } from '../../school/contracts';
 
 interface SchoolRow {
   id: number;
@@ -19,6 +21,8 @@ interface SchoolRow {
   activeUsers: number;
   students: number;
   estimatedMonthly: number;
+  /** Acuerdo comercial vigente este mes, calculado con las personas y los alumnos de hoy. */
+  contract: ContractCharge | null;
   legalReps: Array<{ id: number; name: string; email: string | null; lastLogin: string | null }>;
 }
 
@@ -150,6 +154,7 @@ export default function PlatformSchoolsPage() {
   const [creating, setCreating] = useState(false);
   const [creds, setCreds] = useState<Credential[]>([]);
   const [deleting, setDeleting] = useState<SchoolRow | null>(null);
+  const [contractsOf, setContractsOf] = useState<SchoolRow | null>(null);
   const q = useQuery({ queryKey: ['platform-schools'], queryFn: () => apiGet<SchoolRow[]>('/platform/schools') });
   const toggle = useMutation({
     mutationFn: (s: SchoolRow) => apiSend('PATCH', `/platform/schools/${s.id}`, { active: !s.active }),
@@ -186,6 +191,16 @@ export default function PlatformSchoolsPage() {
               <Badge><GraduationCap size={12} /> {s.students} alumnos</Badge>
               <Badge tone="accent">{ars(s.estimatedMonthly)}/mes</Badge>
             </div>
+            {s.contract && (
+              <div className="small">
+                <Badge tone="ok"><Handshake size={12} /> {s.contract.name}</Badge> <span className="muted">{termsLabel(s.contract)} · {periodLabel(s.contract)}</span>
+                {(s.contract.extraPeople > 0 || s.contract.extraStudents > 0) && (
+                  <div className="xs" style={{ color: 'var(--danger)', fontWeight: 700, marginTop: 4 }}>
+                    Pasó el tope: {[s.contract.extraPeople > 0 && `${s.contract.extraPeople} personas de más`, s.contract.extraStudents > 0 && `${s.contract.extraStudents} alumnos de más`].filter(Boolean).join(' y ')}
+                  </div>
+                )}
+              </div>
+            )}
             <div className="small">
               <span className="muted">Representante Legal: </span>
               {s.legalReps.length ? s.legalReps.map((r) => `${r.name}${r.lastLogin ? '' : ' (nunca ingresó)'}`).join(', ') : <b style={{ color: 'var(--danger)' }}>sin asignar</b>}
@@ -196,6 +211,7 @@ export default function PlatformSchoolsPage() {
             </div>
             <div className="row wrap">
               <button className="btn btn-sm" onClick={() => enter(s)} disabled={!s.active}><ExternalLink size={14} /> Entrar al colegio</button>
+              <button className="btn btn-sm btn-ghost" onClick={() => setContractsOf(s)}><Handshake size={14} /> Acuerdo y topes</button>
               <button className="btn btn-sm btn-ghost" onClick={() => toggle.mutate(s)}>{s.active ? 'Suspender' : 'Reactivar'}</button>
               {!s.active && <button className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }} onClick={() => setDeleting(s)}><Trash2 size={14} /> Eliminar</button>}
             </div>
@@ -214,6 +230,7 @@ export default function PlatformSchoolsPage() {
         />
       )}
       {deleting && <DeleteSchoolSheet school={deleting} onClose={() => setDeleting(null)} />}
+      {contractsOf && <SchoolContractsSheet school={contractsOf} onClose={() => setContractsOf(null)} />}
       <CredentialsSheet items={creds} onClose={() => setCreds([])} title="Acceso de la Representante Legal" />
     </div>
   );

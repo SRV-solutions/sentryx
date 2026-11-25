@@ -2,6 +2,8 @@
 import { z } from 'zod';
 import { idParam } from '../lib/http';
 import { LEVEL_TYPES } from '../constants/school';
+import { PLAN_CODES } from '../constants/plans';
+import { PRICING_MODES } from '../models/school/contracts';
 
 /** POST /platform/superadmins */
 export const createSuperadmin = { body: z.object({ firstName: z.string().trim().min(1).max(80), lastName: z.string().trim().min(1).max(80), email: z.string().trim().email().max(120), dni: z.string().trim().max(12).nullish() }) };
@@ -33,3 +35,36 @@ export const deleteSchool = { params: idParam, body: z.object({ confirm: z.strin
 
 /** GET /billing */
 export const getPlatformBilling = { query: z.object({ cycle: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }) };
+
+// ---------- Acuerdos comerciales ----------
+const cycle = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'mes inválido (AAAA-MM)');
+const amount = z.number().min(0).max(1_000_000_000);
+const cap = z.number().int().positive().max(1_000_000);
+
+export const contractBody = z
+  .object({
+    name: z.string().trim().min(3).max(80),
+    startCycle: cycle,
+    endCycle: cycle,
+    includedPlan: z.enum(PLAN_CODES),
+    pricingMode: z.enum(PRICING_MODES),
+    pricePerPerson: amount.nullish(),
+    monthlyAmount: amount.nullish(),
+    maxPeople: cap.nullish(),
+    extraPersonPrice: amount.nullish(),
+    maxStudents: cap.nullish(),
+    extraStudentPrice: amount.nullish(),
+    notes: z.string().trim().max(500).nullish(),
+  })
+  .refine((b) => b.startCycle <= b.endCycle, { message: 'el período termina antes de empezar', path: ['endCycle'] })
+  .refine((b) => b.pricingMode !== 'PER_PERSON' || b.pricePerPerson != null, { message: 'falta el precio por persona', path: ['pricePerPerson'] })
+  .refine((b) => b.pricingMode !== 'FLAT' || b.monthlyAmount != null, { message: 'falta el monto fijo mensual', path: ['monthlyAmount'] });
+
+/** GET /schools/:id/contracts */
+export const listContracts = { params: idParam };
+/** POST /schools/:id/contracts */
+export const createContract = { params: idParam, body: contractBody };
+/** PATCH /contracts/:id */
+export const updateContract = { params: idParam, body: contractBody };
+/** DELETE /contracts/:id */
+export const deleteContract = { params: idParam };

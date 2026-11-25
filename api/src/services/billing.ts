@@ -1,9 +1,11 @@
 import { QueryTypes } from 'sequelize';
-import { AccessPeriod, BillingStatement, School, sequelize } from '../models';
+import { AccessPeriod, BillingStatement, School, Student, sequelize } from '../models';
 import { env } from '../config/env';
 import { Category, CATEGORIES } from '../constants/school';
 import { categoryOfRoles } from './roleRegistry';
 import { DEFAULT_PLAN, PLAN_CODES, PlanCode, planPrice, planRank } from '../constants/plans';
+import { cycleOf, cycleBounds } from '../lib/cycles';
+import { ContractCharge, ContractTerms, contractFor, higherPlan, priceContract, upgradeSurcharge } from './contracts';
 
 /**
  * FACTURACIÓN POR USUARIO ACTIVO
@@ -104,22 +106,7 @@ export const reconcileAllSchools = async () => {
 
 // ---------------- Ciclos ----------------
 
-export const cycleOf = (d = new Date()) => {
-  const local = new Date(d.getTime() + offsetMinutes() * 60_000);
-  return `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, '0')}`;
-};
-const offsetMinutes = () => {
-  const [, sign, h, m] = /^([+-])(\d{2}):(\d{2})$/.exec(env.BILLING_TZ_OFFSET)!;
-  return (sign === '-' ? -1 : 1) * (Number(h) * 60 + Number(m));
-};
-/** Límites del ciclo en hora local del colegio: [inicio, fin). */
-export const cycleBounds = (cycle: string) => {
-  const [y, mo] = cycle.split('-').map(Number);
-  const start = new Date(`${cycle}-01T00:00:00${env.BILLING_TZ_OFFSET}`);
-  const next = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
-  const end = new Date(`${next}-01T00:00:00${env.BILLING_TZ_OFFSET}`);
-  return { start, end };
-};
+export { cycleOf, cycleBounds } from '../lib/cycles';
 
 export interface BillingLine {
   userId: number;
@@ -131,7 +118,7 @@ export interface BillingLine {
   /** Fin del acceso si se desactivó y no volvió a activarse dentro del ciclo. */
   deactivatedAt: string | null;
   activeDays: number;
-  /** Plan cobrado: el más alto que tuvo en el ciclo. */
+  /** Plan del mes: el más alto que tuvo en el ciclo o, si es mayor, el que incluye el acuerdo del colegio. */
   plan: PlanCode;
   amount: number;
 }
@@ -151,6 +138,8 @@ export interface BillingSummary {
   byCategory: Record<Category, { users: number; amount: number }>;
   byPlan: Record<PlanCode, { users: number; amount: number; price: number }>;
   total: number;
+  /** Acuerdo comercial que rige ese mes, con el cálculo del cargo (null = precio de lista). */
+  contract: ContractCharge | null;
   lines: BillingLine[];
 }
 
@@ -171,7 +160,13 @@ const highestPlansInCycle = async (schoolId: number, start: Date, end: Date) => 
   return highest;
 };
 
-const computeLines = async (schoolId: number, cycle: string): Promise<BillingLine[]> => {
+/**
+ * Detalle persona por persona. Sin acuerdo comercial, cada una paga el precio de lista de su plan.
+ * Con acuerdo (services/contracts.ts): todas tienen al menos el plan incluido; con precio por persona pagan
+ * el precio pactado y con monto fijo quedan en $0 (el cargo es del colegio). En los dos casos, quien pidió
+ * un plan superior al incluido suma la diferencia de lista.
+ */
+const computeLines = async (schoolId: number, cycle: string, contract: ContractTerms | null): Promise<BillingLine[]> => {
   const { start, end } = cycleBounds(cycle);
   const plans = await highestPlansInCycle(schoolId, start, end);
   const periods = (await sequelize.query(
@@ -197,7 +192,11 @@ const computeLines = async (schoolId: number, cycle: string): Promise<BillingLin
     }, 0);
     const category = ps.map((p) => p.category).sort((a, b) => rank(a) - rank(b))[0];
     const ended = last.endedAt && new Date(last.endedAt) < end ? new Date(last.endedAt).toISOString() : null;
-    const plan = plans.get(first.userId) ?? DEFAULT_PLAN;
+    const personal = plans.get(first.userId) ?? DEFAULT_PLAN;
+    const plan = contract ? higherPlan(personal, contract.includedPlan) : personal;
+    const amount = !contract
+      ? planPrice(plan)
+      : (contract.pricingMode === 'PER_PERSON' ? contract.pricePerPerson ?? 0 : 0) + upgradeSurcharge(personal, contract.includedPlan);
     return {
       userId: first.userId,
       name: `${first.lastName}, ${first.firstName}`,
@@ -207,12 +206,29 @@ const computeLines = async (schoolId: number, cycle: string): Promise<BillingLin
       deactivatedAt: ended,
       activeDays: Math.max(1, Math.ceil(ms / DAY)),
       plan,
-      amount: planPrice(plan),
+      amount,
     };
   });
 };
 
-const summarize = (schoolId: number, cycle: string, unitPrice: number, lines: BillingLine[], status: 'OPEN' | 'CLOSED', closedAt: Date | null, activeNow: number): BillingSummary => {
+/** Cargo del mes según el acuerdo: personas del ciclo y alumnos activos contra los topes. */
+const chargeFor = async (schoolId: number, contract: ContractTerms, lines: BillingLine[]): Promise<ContractCharge> => {
+  const students = await Student.count({ where: { schoolId, active: true } });
+  const perPerson = contract.pricingMode === 'PER_PERSON' ? contract.pricePerPerson ?? 0 : 0;
+  const upgradesAmount = lines.reduce((sum, l) => sum + (l.amount - perPerson), 0);
+  return priceContract(contract, { people: lines.length, students, upgradesAmount });
+};
+
+const summarize = (
+  schoolId: number,
+  cycle: string,
+  unitPrice: number,
+  lines: BillingLine[],
+  status: 'OPEN' | 'CLOSED',
+  closedAt: Date | null,
+  activeNow: number,
+  contract: ContractCharge | null
+): BillingSummary => {
   const { start, end } = cycleBounds(cycle);
   const byCategory = Object.fromEntries(CATEGORIES.map((c) => [c, { users: 0, amount: 0 }])) as BillingSummary['byCategory'];
   const byPlan = Object.fromEntries(PLAN_CODES.map((p) => [p, { users: 0, amount: 0, price: planPrice(p) }])) as BillingSummary['byPlan'];
@@ -238,33 +254,39 @@ const summarize = (schoolId: number, cycle: string, unitPrice: number, lines: Bi
     newInCycle: lines.filter((l) => new Date(l.activeFrom) >= start).length,
     byCategory,
     byPlan,
-    total: Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100,
+    // Con acuerdo, el total es el pactado (monto fijo o por persona, más excedentes), no la suma de las líneas.
+    total: contract ? contract.total : Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100,
+    contract,
     lines,
   };
 };
 
 /**
  * Liquidación de un ciclo. El ciclo en curso es una ESTIMACIÓN (puede sumar usuarios hasta fin de mes).
- * Un ciclo terminado se congela la primera vez que se consulta (precio y detalle quedan fijos).
+ * Un ciclo terminado se congela la primera vez que se consulta (precio, acuerdo y detalle quedan fijos:
+ * cambiar el acuerdo después no modifica un mes cerrado).
  */
 export const billingFor = async (schoolId: number, cycle: string): Promise<BillingSummary> => {
   const { end } = cycleBounds(cycle);
   const activeNow = await AccessPeriod.count({ where: { schoolId, endedAt: null } });
-  if (end.getTime() <= Date.now()) {
+  const closed = end.getTime() <= Date.now();
+  if (closed) {
     const saved = await BillingStatement.findOne({ where: { schoolId, cycle } });
-    if (saved) return summarize(schoolId, cycle, saved.unitPrice, saved.lines as BillingLine[], 'CLOSED', saved.closedAt, activeNow);
-    const lines = await computeLines(schoolId, cycle);
-    const closedAt = new Date();
-    const total = lines.reduce((s, l) => s + l.amount, 0);
-    await BillingStatement.findOrCreate({
-      where: { schoolId, cycle },
-      defaults: { schoolId, cycle, unitPrice: env.BILLING_PRICE_ARS, currency: 'ARS', billableUsers: lines.length, total, lines, closedAt },
-    });
-    return summarize(schoolId, cycle, env.BILLING_PRICE_ARS, lines, 'CLOSED', closedAt, activeNow);
+    if (saved) return summarize(schoolId, cycle, saved.unitPrice, saved.lines as BillingLine[], 'CLOSED', saved.closedAt, activeNow, (saved.contract as ContractCharge | null) ?? null);
+  } else {
+    await reconcileAccess(schoolId);
   }
-  await reconcileAccess(schoolId);
-  const lines = await computeLines(schoolId, cycle);
-  return summarize(schoolId, cycle, env.BILLING_PRICE_ARS, lines, 'OPEN', null, activeNow);
+  const contract = await contractFor(schoolId, cycle);
+  const lines = await computeLines(schoolId, cycle, contract);
+  const charge = contract ? await chargeFor(schoolId, contract, lines) : null;
+  if (!closed) return summarize(schoolId, cycle, env.BILLING_PRICE_ARS, lines, 'OPEN', null, activeNow, charge);
+  const closedAt = new Date();
+  const total = charge ? charge.total : lines.reduce((s, l) => s + l.amount, 0);
+  await BillingStatement.findOrCreate({
+    where: { schoolId, cycle },
+    defaults: { schoolId, cycle, unitPrice: env.BILLING_PRICE_ARS, currency: 'ARS', billableUsers: lines.length, total, lines, contract: charge, closedAt },
+  });
+  return summarize(schoolId, cycle, env.BILLING_PRICE_ARS, lines, 'CLOSED', closedAt, activeNow, charge);
 };
 
 /** Ciclos disponibles: desde el primer acceso registrado hasta el actual. */
