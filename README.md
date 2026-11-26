@@ -157,8 +157,8 @@ Cada persona del colegio tiene un plan. La Representante Legal los cambia desde 
 |---|---|---|---|
 | Básico | 660 | 5 GB | Comunicados, boletines, notas, asistencia y chats (lo de siempre) |
 | Ampliado | 720 | 15 GB | Más espacio para archivos |
-| Profesional | 2.150 | 30 GB | Recibos de sueldo con conformidad y legajo docente (cargos, horas, turnos y horario) |
-| Integral | 3.000 | 50 GB | Calendario con feriados y actos, encargados de actos con su espacio, programas de materias y juegos de preguntas |
+| Profesional | 2.450 | 30 GB | Recibos de sueldo con conformidad y legajo docente (cargos, horas, turnos y horario) |
+| Integral | 3.300 | 50 GB | Calendario con feriados y actos, encargados de actos con su espacio, programas de materias y juegos de preguntas |
 
 - **Dónde está definido:** el catálogo vive en `api/src/constants/plans.ts` (precios, espacio y funciones).
 - **Cómo se protege cada función:** las rutas exigen el permiso del rol (`authorize`) **y** que el plan incluya la función (`requireFeature`).

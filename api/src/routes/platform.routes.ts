@@ -18,6 +18,7 @@ router.patch('/schools/:id', authorize(Entity.SCHOOLS, Action.UPDATE), validate(
 router.get('/schools/:id/deletion', authorize(Entity.SCHOOLS, Action.DELETE), validate(PlatformValidator.deletionSummary), PlatformController.getDeletionSummary);
 router.delete('/schools/:id', authorize(Entity.SCHOOLS, Action.DELETE), validate(PlatformValidator.deleteSchool), PlatformController.deleteSchool);
 // Colegios de demostración (datos ficticios, cuentas @example.com) y acceso de la Representante Legal
+router.post('/demo-schools/preview', authorize(Entity.SCHOOLS, Action.CREATE), validate(PlatformValidator.previewDemoSchool), PlatformController.previewDemoSchool);
 router.post('/demo-schools', authorize(Entity.SCHOOLS, Action.CREATE), validate(PlatformValidator.createDemoSchool), PlatformController.createDemoSchoolHandler);
 router.post('/schools/:id/demo-password', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.resetDemoPassword), PlatformController.resetDemoPassword);
 router.post('/schools/:id/legal-rep-access', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.legalRepAccess), PlatformController.grantLegalRepAccess);

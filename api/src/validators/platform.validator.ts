@@ -70,11 +70,21 @@ export const updateContract = { params: idParam, body: contractBody };
 export const deleteContract = { params: idParam };
 
 // ---------- Colegios de demostración ----------
+const demoLevel = z.object({ years: z.number().int().min(1).max(7), divisions: z.number().int().min(1).max(6) });
+/** Tamaño del colegio demo: años y cursos por nivel, alumnos por curso y familiares por alumno. */
+const demoConfig = z.object({
+  levels: z.object({ INICIAL: demoLevel.optional(), PRIMARIO: demoLevel.optional(), SECUNDARIO: demoLevel.optional() }),
+  studentsPerCourse: z.number().int().min(1).max(45),
+  guardiansPerStudent: z.number().int().min(1).max(2),
+});
+/** POST /demo-schools/preview — cuántos cursos, docentes y personas daría esa configuración (no crea nada). */
+export const previewDemoSchool = { body: z.object({ config: demoConfig }) };
 /** POST /demo-schools */
 export const createDemoSchool = {
   body: z.object({
     name: z.string().trim().min(3).max(160),
     slug: z.string().trim().regex(/^[a-z0-9-]{3,80}$/, 'solo minúsculas, números y guiones (ej: demo-san-antonio)'),
+    config: demoConfig.optional(),
   }),
 };
 /** POST /schools/:id/demo-password */

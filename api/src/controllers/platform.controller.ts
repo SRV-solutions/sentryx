@@ -12,7 +12,7 @@ import { School, UserRole, SchoolContract, AccessPeriod, Student, sequelize } fr
 import { priceContract } from '../services/contracts';
 import bcrypt from 'bcrypt';
 import { asyncHandler, notFound, conflict, badRequest } from '../lib/http';
-import { createDemoSchool, DEMO_ROLES } from '../services/demoSchool';
+import { createSizedDemoSchool, demoRoleAccounts, planDemoSchool, DEMO_DEFAULTS, DEMO_LIMITS, SizedDemoConfig } from '../services/demoSchoolSized';
 import { demoDomain, isUndeliverableEmail } from '../lib/emails';
 import { createSchool } from '../services/schoolSetup';
 import { findOrCreatePerson, sendWelcome, isTechEmail, loginLink, tempPassword as newTempPassword, resetToTemporaryPassword } from '../services/accounts';
@@ -123,41 +123,45 @@ const demoPassword = () => `Demo-${newTempPassword().slice(0, 6)}`;
 /** Cuentas de relleno de un colegio demo: las que siguen con el email @example.com de ese colegio. */
 const demoAccountsWhere = (schoolId: number) => ({ email: { [Op.like]: `%@${demoDomain(schoolId)}` } });
 
+/** Lo que el formulario muestra antes de crear: cursos, docentes, familias y el monto mensual de lista. */
+// POST /demo-schools/preview
+export const previewDemoSchool = asyncHandler(async (req, res) => {
+  const plan = planDemoSchool((req.body as { config: SizedDemoConfig }).config);
+  res.json({ config: plan.config, totals: plan.totals, defaults: DEMO_DEFAULTS, limits: DEMO_LIMITS });
+});
+
 /**
- * Crea un colegio de demostración con datos ficticios y un usuario por cada rol. Las cuentas usan emails
- * @d<id>.example.com (no reciben correo) y DNIs 99.xxx.xxx (fuera del rango real). Después, con
- * "Dar acceso", la Representante Legal de relleno pasa a ser la persona real del colegio visitado.
+ * Crea un colegio de demostración a medida (services/demoSchoolSized.ts): los niveles, años y cursos que se
+ * elijan, con sus materias, docentes, alumnos y familias. Las cuentas usan emails @d<id>.example.com (no reciben
+ * correo) y DNIs de 9 dígitos (no existen). Después, con "Dar acceso", la Representante Legal de relleno pasa a
+ * ser la persona real del colegio visitado.
  */
 // POST /demo-schools
 export const createDemoSchoolHandler = asyncHandler(async (req, res) => {
-  const { name, slug } = req.body as { name: string; slug: string };
+  const { name, slug, config } = req.body as { name: string; slug: string; config?: SizedDemoConfig };
   if (await School.count({ where: { slug } })) throw conflict(`Ya existe un colegio con el identificador "${slug}".`);
+  // Valida el tamaño antes de crear nada (ej: demasiados alumnos).
+  planDemoSchool(config);
   const password = demoPassword();
-  let demo: Awaited<ReturnType<typeof createDemoSchool>>;
+  let demo: Awaited<ReturnType<typeof createSizedDemoSchool>>;
   try {
-    demo = await createDemoSchool({
-      name,
-      slug,
-      password,
-      isDemo: true,
-      domain: demoDomain,
-      tag: (id) => `d${id}`,
-      userDniStart: null,
-      studentDniStart: (id) => 99_000_000 + id * 100,
-      studentAccountsWithDni: true,
-    });
+    demo = await createSizedDemoSchool({ name, slug, password, config });
   } catch (err) {
     // Si quedó a medio armar, se suspende para poder eliminarlo desde la consola.
     await School.update({ active: false }, { where: { slug } });
     throw err;
   }
   invalidateSchoolSession();
-  await audit({ schoolId: demo.school.id, userId: req.user!.id, entity: 'School', entityId: demo.school.id, action: 'create-demo', after: { name, slug } });
+  await audit({ schoolId: demo.school.id, userId: req.user!.id, entity: 'School', entityId: demo.school.id, action: 'create-demo', after: { name, slug, ...demo.plan.totals, byLevel: undefined } });
+  const billing = await billingFor(demo.school.id, cycleOf());
   res.status(201).json({
     school: await publicSchool(demo.school),
     loginUrl: `${env.FRONTEND_URL}/c/${slug}`,
     password,
-    accounts: demo.roles,
+    accounts: await demoRoleAccounts(demo.school.id),
+    totals: demo.plan.totals,
+    /** Lo que muestra la Facturación del demo: personas con acceso y total del mes. */
+    billing: { people: billing.billableUsers, total: billing.total },
   });
 });
 
@@ -174,9 +178,7 @@ export const resetDemoPassword = asyncHandler(async (req, res) => {
   await sequelize.query(`UPDATE "User" SET password = :hash, "mustChangePassword" = false, "tokenVersion" = "tokenVersion" + 1 WHERE id IN (:ids)`, { replacements: { hash, ids: accounts.length ? accounts.map((u) => u.id) : [0] } });
   for (const u of accounts) invalidateAccountCache(u.id);
   await audit({ schoolId: school.id, userId: req.user!.id, entity: 'School', entityId: school.id, action: 'reset-demo-password', after: { accounts: accounts.length } });
-  const domain = demoDomain(school.id);
-  const existing = new Set((await User.findAll({ where: demoAccountsWhere(school.id), attributes: ['email'], raw: true })).map((u) => u.email));
-  res.json({ password, accounts: DEMO_ROLES.map(([role, user, description]) => ({ role, login: `${user}@${domain}`, description })).filter((a) => existing.has(a.login)) });
+  res.json({ password, accounts: await demoRoleAccounts(school.id) });
 });
 
 /**

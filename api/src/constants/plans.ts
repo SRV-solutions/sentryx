@@ -68,7 +68,7 @@ export const PLAN_CATALOG: PlanDefinition[] = [
   {
     code: 'PROFESIONAL',
     name: 'Profesional',
-    price: 2150,
+    price: 2450,
     storageGb: 30,
     adds: [PlanFeature.PAYROLL, PlanFeature.STAFF_RECORDS],
     forStaff: ['Todo lo del Ampliado', '30 GB para archivos', 'Recibos de sueldo digitales con conformidad', 'Legajo docente: cargos, horas, turnos y horario'],
@@ -77,7 +77,7 @@ export const PLAN_CATALOG: PlanDefinition[] = [
   {
     code: 'INTEGRAL',
     name: 'Integral',
-    price: 3000,
+    price: 3300,
     storageGb: 50,
     adds: [PlanFeature.EVENTS, PlanFeature.SUBJECT_PROGRAMS, PlanFeature.QUIZZES],
     forStaff: [
