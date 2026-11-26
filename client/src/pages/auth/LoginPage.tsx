@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { API_URL, setSchoolId, LOGOUT_REASON_KEY } from '../../lib/api';
+import { API_URL, getSession, setSchoolId, setLevelId, LOGOUT_REASON_KEY } from '../../lib/api';
 import { Moon, Sun } from 'lucide-react';
 import { PasswordInput } from '../../ui';
 import { useAuth } from '../../context/AuthContext';
@@ -68,9 +68,20 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
+      // Ya había una sesión en este navegador (se llegó con el enlace de otra cuenta): se cierra y se entra con la nueva.
+      const previous = getSession();
       const data = await login(identifier.trim(), password);
+      const target = data.userData.mustChangePassword ? '/cambiar-clave' : '/';
+      if (previous?.token && previous.token !== data.token) {
+        fetch(`${API_URL}/users/logout`, { method: 'POST', headers: { Authorization: `Bearer ${previous.token}` }, keepalive: true }).catch(() => {});
+        setSchoolId(school ? school.id : null);
+        setLevelId(null);
+        // Recarga completa: nada de lo que estaba en pantalla o en memoria era de esta cuenta.
+        window.location.replace(target);
+        return;
+      }
       if (school) setSchoolId(school.id);
-      navigate(data.userData.mustChangePassword ? '/cambiar-clave' : '/', { replace: true });
+      navigate(target, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión.');
     } finally {

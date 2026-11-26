@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { API_URL, getSession, setSession, setSchoolId, onUnauthorized, verifySession, LOGOUT_REASON_KEY, StoredSession } from '../lib/api';
+import { API_URL, getSession, setSession, setSchoolId, setLevelId, onUnauthorized, verifySession, LOGOUT_REASON_KEY, StoredSession } from '../lib/api';
 
 export interface AuthValue {
   user: StoredSession | null;
@@ -43,6 +43,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (s?.token) fetch(`${API_URL}/users/logout`, { method: 'POST', headers: { Authorization: `Bearer ${s.token}` }, keepalive: true }).catch(() => {});
     setSession(null);
     setSchoolId(null);
+    setLevelId(null);
     setUser(null);
   }, []);
 
@@ -52,6 +53,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (!getSession()) return;
       setSession(null);
       setSchoolId(null);
+      setLevelId(null);
       setUser(null);
       try {
         sessionStorage.setItem(LOGOUT_REASON_KEY, reason || 'Tu sesión se cerró. Volvé a ingresar.');
@@ -135,12 +137,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   /** Actualiza datos locales del usuario (ej: luego de cambiar la contraseña obligatoria). */
   const replaceToken = (token: string) => {
-    setUser((prev) => {
-      if (!prev) return prev;
-      const next = { ...prev, token };
-      setSession(next);
-      return next;
-    });
+    // Se guarda YA, no cuando React procese el cambio: el token anterior dejó de servir en el servidor y el
+    // próximo pedido (que puede salir antes del render) tiene que ir con el nuevo, o un 401 cerraría la sesión.
+    const stored = getSession();
+    if (stored) setSession({ ...stored, token });
+    setUser((prev) => (prev ? { ...prev, token } : prev));
   };
 
   const patchUserData = (patch: Partial<StoredSession['userData']>) => {

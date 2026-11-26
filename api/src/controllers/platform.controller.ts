@@ -126,8 +126,11 @@ const demoAccountsWhere = (schoolId: number) => ({ email: { [Op.like]: `%@${demo
 /** Lo que el formulario muestra antes de crear: cursos, docentes, familias y el monto mensual de lista. */
 // POST /demo-schools/preview
 export const previewDemoSchool = asyncHandler(async (req, res) => {
-  const plan = planDemoSchool((req.body as { config: SizedDemoConfig }).config);
-  res.json({ config: plan.config, totals: plan.totals, defaults: DEMO_DEFAULTS, limits: DEMO_LIMITS });
+  const { config, contract } = req.body as { config: SizedDemoConfig; contract?: ContractInput };
+  const plan = planDemoSchool(config);
+  // Con acuerdo: lo que pagaría por mes mientras rige (mismo cálculo que la facturación).
+  const charge = contract ? priceContract({ id: 0, ...contractFields(contract) }, { people: plan.totals.people, students: plan.totals.students }) : null;
+  res.json({ config: plan.config, totals: plan.totals, charge, defaults: DEMO_DEFAULTS, limits: DEMO_LIMITS });
 });
 
 /**
@@ -138,7 +141,7 @@ export const previewDemoSchool = asyncHandler(async (req, res) => {
  */
 // POST /demo-schools
 export const createDemoSchoolHandler = asyncHandler(async (req, res) => {
-  const { name, slug, config } = req.body as { name: string; slug: string; config?: SizedDemoConfig };
+  const { name, slug, config, contract } = req.body as { name: string; slug: string; config?: SizedDemoConfig; contract?: ContractInput };
   if (await School.count({ where: { slug } })) throw conflict(`Ya existe un colegio con el identificador "${slug}".`);
   // Valida el tamaño antes de crear nada (ej: demasiados alumnos).
   planDemoSchool(config);
@@ -151,8 +154,12 @@ export const createDemoSchoolHandler = asyncHandler(async (req, res) => {
     await School.update({ active: false }, { where: { slug } });
     throw err;
   }
+  if (contract) {
+    const agreement = await SchoolContract.create({ schoolId: demo.school.id, ...contractFields(contract), createdById: req.user!.id });
+    await audit({ schoolId: demo.school.id, userId: req.user!.id, entity: 'SchoolContract', entityId: agreement.id, action: 'create', after: contractFields(contract) });
+  }
   invalidateSchoolSession();
-  await audit({ schoolId: demo.school.id, userId: req.user!.id, entity: 'School', entityId: demo.school.id, action: 'create-demo', after: { name, slug, ...demo.plan.totals, byLevel: undefined } });
+  await audit({ schoolId: demo.school.id, userId: req.user!.id, entity: 'School', entityId: demo.school.id, action: 'create-demo', after: { name, slug, ...demo.plan.totals, byLevel: undefined, unscheduled: demo.plan.unscheduled } });
   const billing = await billingFor(demo.school.id, cycleOf());
   res.status(201).json({
     school: await publicSchool(demo.school),
@@ -161,7 +168,9 @@ export const createDemoSchoolHandler = asyncHandler(async (req, res) => {
     accounts: await demoRoleAccounts(demo.school.id),
     totals: demo.plan.totals,
     /** Lo que muestra la Facturación del demo: personas con acceso y total del mes. */
-    billing: { people: billing.billableUsers, total: billing.total },
+    billing: { people: billing.billableUsers, total: billing.total, contract: billing.contract },
+    /** El acuerdo cargado, aunque empiece en un mes que todavía no llegó. */
+    contract: contract ? priceContract({ id: 0, ...contractFields(contract) }, { people: demo.plan.totals.people, students: demo.plan.totals.students }) : null,
   });
 });
 

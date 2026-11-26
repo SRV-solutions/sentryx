@@ -78,13 +78,15 @@ const demoConfig = z.object({
   guardiansPerStudent: z.number().int().min(1).max(2),
 });
 /** POST /demo-schools/preview — cuántos cursos, docentes y personas daría esa configuración (no crea nada). */
-export const previewDemoSchool = { body: z.object({ config: demoConfig }) };
+export const previewDemoSchool = { body: z.object({ config: demoConfig, contract: contractBody.optional() }) };
 /** POST /demo-schools */
 export const createDemoSchool = {
   body: z.object({
     name: z.string().trim().min(3).max(160),
     slug: z.string().trim().regex(/^[a-z0-9-]{3,80}$/, 'solo minúsculas, números y guiones (ej: demo-san-antonio)'),
     config: demoConfig.optional(),
+    /** Acuerdo con el que arranca el demo (ej: todo el Integral a $500 por persona durante 3 meses). */
+    contract: contractBody.optional(),
   }),
 };
 /** POST /schools/:id/demo-password */

@@ -56,15 +56,51 @@ const INICIAL_SUBJECTS = { homeroom: ['Sala'], special: ['Música', 'Educación 
 const PRIMARIO_SUBJECTS = { homeroom: ['Prácticas del Lenguaje', 'Matemática', 'Ciencias Naturales', 'Ciencias Sociales'], special: ['Inglés', 'Educación Física', 'Música', 'Plástica', 'Informática'] };
 const SECUNDARIO_BASIC = ['Lengua y Literatura', 'Matemática', 'Inglés', 'Historia', 'Geografía', 'Biología', 'Educación Tecnológica', 'Educación Artística', 'Formación Ética y Ciudadana', 'Educación Física'];
 const SECUNDARIO_UPPER = ['Lengua y Literatura', 'Matemática', 'Inglés', 'Historia', 'Geografía', 'Física', 'Química', 'Economía', 'Filosofía', 'Informática', 'Educación Física'];
-/** Cursos que toma un mismo docente de materia antes de sumar otro. */
-const COURSES_PER_TEACHER: Record<LevelType, number> = { INICIAL: 12, PRIMARIO: 12, SECUNDARIO: 6 };
+/** Módulos semanales de cada materia (la grilla de cada nivel tiene 20, 20 y 35 módulos por semana). */
+const WEEKLY_HOURS: Record<'INICIAL' | 'PRIMARIO' | 'SECUNDARIO_BASIC' | 'SECUNDARIO_UPPER', Record<string, number>> = {
+  INICIAL: { Sala: 16, Música: 2, 'Educación Física': 2 },
+  PRIMARIO: { 'Prácticas del Lenguaje': 5, Matemática: 5, 'Ciencias Naturales': 2, 'Ciencias Sociales': 2, Inglés: 2, 'Educación Física': 1, Música: 1, Plástica: 1, Informática: 1 },
+  // Secundario: 28 a 30 módulos de los 35 de la semana (algún día salen antes).
+  SECUNDARIO_BASIC: { 'Lengua y Literatura': 4, Matemática: 4, Inglés: 3, Historia: 3, Geografía: 3, Biología: 3, 'Educación Tecnológica': 2, 'Educación Artística': 2, 'Formación Ética y Ciudadana': 2, 'Educación Física': 2 },
+  SECUNDARIO_UPPER: { 'Lengua y Literatura': 4, Matemática: 4, Inglés: 3, Historia: 3, Geografía: 2, Física: 3, Química: 3, Economía: 2, Filosofía: 2, Informática: 2, 'Educación Física': 2 },
+};
+/** Módulos semanales que toma como máximo un docente de materia antes de sumar otro. */
+const TEACHER_CAPACITY: Record<LevelType, number> = { INICIAL: 16, PRIMARIO: 16, SECUNDARIO: 24 };
+
+/**
+ * Horario institucional de cada nivel (el mismo formato que Administración → Horarios): entrada, duración del
+ * módulo y recreos. Los bloques dobles arrancan en `pairStarts`, para que no queden partidos por un recreo largo.
+ */
+export const DEMO_GRIDS: Record<LevelType, { start: string; moduleMinutes: number; breaks: Array<{ from: string; minutes: number; label?: string }>; periods: number; pairStarts: number[]; shift: string }> = {
+  INICIAL: { start: '08:30', moduleMinutes: 45, breaks: [{ from: '10:00', minutes: 30, label: 'Recreo y merienda' }], periods: 4, pairStarts: [0, 2], shift: 'Mañana' },
+  PRIMARIO: { start: '08:00', moduleMinutes: 60, breaks: [{ from: '10:00', minutes: 20 }], periods: 4, pairStarts: [0, 2], shift: 'Mañana' },
+  SECUNDARIO: { start: '07:30', moduleMinutes: 40, breaks: [{ from: '08:50', minutes: 10 }, { from: '10:20', minutes: 10 }, { from: '11:50', minutes: 10 }], periods: 7, pairStarts: [0, 2, 4], shift: 'Mañana' },
+};
+const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+/** Inicio y fin de cada módulo del día, salteando los recreos. */
+export const periodTimes = (level: LevelType) => {
+  const g = DEMO_GRIDS[level];
+  const breaks = g.breaks.map((b) => ({ s: toMin(b.from), e: toMin(b.from) + b.minutes }));
+  const out: Array<{ from: string; to: string }> = [];
+  let cursor = toMin(g.start);
+  for (let k = 0; k < g.periods; k++) {
+    for (const b of breaks) if (cursor < b.e && cursor + g.moduleMinutes > b.s) cursor = b.e;
+    out.push({ from: toTime(cursor), to: toTime(cursor + g.moduleMinutes) });
+    cursor += g.moduleMinutes;
+  }
+  return out;
+};
+const DAYS = [1, 2, 3, 4, 5];
 
 const SECTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 interface PlannedSubject { level: LevelType; name: string; gradeYear: number | null }
 interface PlannedDivision { level: LevelType; name: string; gradeYear: number; section: string | null }
 interface PlannedTeacher { level: LevelType; teaches: string }
-interface PlannedAssignment { division: number; subject: number; teacher: number }
+interface PlannedAssignment { division: number; subject: number; teacher: number; hours: number }
+/** Un bloque de la grilla semanal: `size` módulos seguidos desde `period` (0 = el primero del día). */
+export interface PlannedClass { teacher: number; division: number; subject: number; day: number; period: number; size: number }
 
 export interface DemoPlan {
   config: SizedDemoConfig;
@@ -73,6 +109,10 @@ export interface DemoPlan {
   subjects: PlannedSubject[];
   teachers: PlannedTeacher[];
   assignments: PlannedAssignment[];
+  /** Grilla semanal: cada bloque con su docente, curso y materia. */
+  timetable: PlannedClass[];
+  /** Módulos que no entraron en la grilla sin superponer docentes (debería ser 0). */
+  unscheduled: number;
   totals: {
     byLevel: Array<{ level: LevelType; courses: number; students: number; teachers: number; subjects: number }>;
     courses: number;
@@ -117,6 +157,88 @@ const divisionName = (level: LevelType, year: number, section: number, divisions
   return divisions > 1 ? `${year}º ${section + 1}ª` : `${year}º año`;
 };
 
+/**
+ * Grilla semanal de un nivel: reparte las horas de cada materia en bloques de 2 módulos (y uno suelto si son
+ * impares), en días distintos cuando se puede, sin que un curso ni un docente tengan dos clases a la vez.
+ * Primero ubica a los docentes que comparten cursos (especiales y profesores), de más a menos carga; al final,
+ * a la docente de cada sala o grado, que solo está en su curso y completa los huecos. `seed` cambia el orden
+ * de días y módulos para reintentar si algo no entra.
+ */
+const scheduleLevel = (level: LevelType, divisions: PlannedDivision[], assignments: PlannedAssignment[], seed: number) => {
+  const g = DEMO_GRIDS[level];
+  const timetable: PlannedClass[] = [];
+  let unscheduled = 0;
+  const busyDivision = new Map<number, Set<string>>();
+  const busyTeacher = new Map<number, Set<string>>();
+  const daysOf = new Map<string, Set<number>>();
+  const mine = assignments.filter((a) => divisions[a.division].level === level);
+  const load = new Map<number, number>();
+  const coursesOf = new Map<number, Set<number>>();
+  for (const a of mine) {
+    load.set(a.teacher, (load.get(a.teacher) ?? 0) + a.hours);
+    coursesOf.set(a.teacher, (coursesOf.get(a.teacher) ?? new Set()).add(a.division));
+  }
+  const shared = (t: number) => (coursesOf.get(t)?.size ?? 0) > 1;
+  const chunks = mine.flatMap((a) => {
+    const sizes: number[] = [];
+    for (let h = a.hours; h > 0; h -= 2) sizes.push(Math.min(2, h));
+    return sizes.map((size, n) => ({ ...a, size, n }));
+  });
+  chunks.sort((x, y) => Number(shared(y.teacher)) - Number(shared(x.teacher)) || (load.get(y.teacher) ?? 0) - (load.get(x.teacher) ?? 0) || x.teacher - y.teacher || y.size - x.size || x.division - y.division);
+  const setOf = (map: Map<number, Set<string>>, k: number) => map.get(k) ?? (map.set(k, new Set()), map.get(k)!);
+  const all = Array.from({ length: g.periods }, (_, i) => i);
+  const place = (c: (typeof chunks)[number], size: number, sameDay: boolean, anyStart: boolean) => {
+    const dk = `${c.division}:${c.subject}`;
+    const used = daysOf.get(dk) ?? (daysOf.set(dk, new Set()), daysOf.get(dk)!);
+    const rot = (c.division * 2 + c.subject + c.n + seed) % DAYS.length;
+    const div0 = setOf(busyDivision, c.division);
+    const dayLoad = (day: number) => g.periods - all.filter((p) => !div0.has(`${day}:${p}`)).length;
+    // Primero los días en que el curso tiene menos clases: la semana queda pareja de lunes a viernes.
+    const days = DAYS.map((_, i) => DAYS[(i + rot) % DAYS.length]).sort((x, y) => dayLoad(x) - dayLoad(y));
+    const shift = (c.division + c.n + seed * 3) % all.length;
+    const starts = size === 2 && !anyStart ? g.pairStarts : all.map((_, i) => all[(i + shift) % all.length]);
+    const div = setOf(busyDivision, c.division);
+    const tch = setOf(busyTeacher, c.teacher);
+    for (const day of days) {
+      if (!sameDay && used.has(day)) continue;
+      for (const period of starts) {
+        if (period + size > g.periods) continue;
+        const keys = Array.from({ length: size }, (_, k) => `${day}:${period + k}`);
+        if (keys.some((k) => div.has(k) || tch.has(k))) continue;
+        keys.forEach((k) => (div.add(k), tch.add(k)));
+        used.add(day);
+        timetable.push({ teacher: c.teacher, division: c.division, subject: c.subject, day, period, size });
+        return true;
+      }
+    }
+    return false;
+  };
+  const fits = (c: (typeof chunks)[number], size: number) => place(c, size, false, false) || place(c, size, true, false) || (size === 2 && (place(c, 2, false, true) || place(c, 2, true, true)));
+  for (const c of chunks) {
+    if (fits(c, c.size)) continue;
+    // Un bloque doble que no entra se parte en dos módulos sueltos.
+    if (c.size === 2) for (let k = 0; k < 2; k++) fits(c, 1) || unscheduled++;
+    else unscheduled++;
+  }
+  return { timetable, unscheduled };
+};
+
+/** Grilla de todos los niveles: por nivel, el mejor de varios intentos (se queda con el primero que ubica todo). */
+const buildTimetable = (levels: LevelType[], divisions: PlannedDivision[], assignments: PlannedAssignment[]) => {
+  const timetable: PlannedClass[] = [];
+  let unscheduled = 0;
+  for (const level of levels) {
+    let best = scheduleLevel(level, divisions, assignments, 0);
+    for (let seed = 1; seed < 12 && best.unscheduled > 0; seed++) {
+      const next = scheduleLevel(level, divisions, assignments, seed);
+      if (next.unscheduled < best.unscheduled) best = next;
+    }
+    timetable.push(...best.timetable);
+    unscheduled += best.unscheduled;
+  }
+  return { timetable, unscheduled };
+};
+
 /** Qué cursos, materias y docentes tendría el colegio, y cuántas personas con acceso suma. */
 export const planDemoSchool = (input?: Partial<SizedDemoConfig> | null): DemoPlan => {
   const config = normalizeDemoConfig(input);
@@ -149,22 +271,26 @@ export const planDemoSchool = (input?: Partial<SizedDemoConfig> | null): DemoPla
       return subjectIndex.get(key)!;
     };
     const homeroom = level === 'PRIMARIO' ? PRIMARIO_SUBJECTS.homeroom : level === 'INICIAL' ? INICIAL_SUBJECTS.homeroom : [];
+    const hoursOf = (name: string, year: number) =>
+      (level === 'SECUNDARIO' ? WEEKLY_HOURS[year <= basicUntil ? 'SECUNDARIO_BASIC' : 'SECUNDARIO_UPPER'] : WEEKLY_HOURS[level])[name] ?? 2;
 
     // Docente del curso (Inicial y Primario): una por sala o grado.
     for (const d of levelDivisions) {
       if (!homeroom.length) break;
       const teacher = teachers.length;
       teachers.push({ level, teaches: level === 'INICIAL' ? 'Maestra de sala' : 'Maestra de grado' });
-      for (const name of homeroom) assignments.push({ division: d.index, subject: subjectOf(name, d.gradeYear), teacher });
+      for (const name of homeroom) assignments.push({ division: d.index, subject: subjectOf(name, d.gradeYear), teacher, hours: hoursOf(name, d.gradeYear) });
     }
-    // Docentes de materia: uno cada tantos cursos que la tienen.
+    // Docentes de materia: los que hagan falta para cubrir las horas de todos los cursos que la tienen.
     const specialNames = [...new Set(levelDivisions.flatMap((d) => namesFor(d.gradeYear)))].filter((n) => !homeroom.includes(n));
     for (const name of specialNames) {
       const having = levelDivisions.filter((d) => namesFor(d.gradeYear).includes(name));
-      const pool = Math.ceil(having.length / COURSES_PER_TEACHER[level]);
+      const total = having.reduce((sum, d) => sum + hoursOf(name, d.gradeYear), 0);
+      const pool = Math.max(1, Math.ceil(total / TEACHER_CAPACITY[level]));
       const first = teachers.length;
       for (let i = 0; i < pool; i++) teachers.push({ level, teaches: name });
-      having.forEach((d, i) => assignments.push({ division: d.index, subject: subjectOf(name, d.gradeYear), teacher: first + (i % pool) }));
+      // Cursos seguidos para cada docente (1º a 3º uno, 4º a 6º otro), como en un colegio real.
+      having.forEach((d, i) => assignments.push({ division: d.index, subject: subjectOf(name, d.gradeYear), teacher: first + Math.floor((i * pool) / having.length), hours: hoursOf(name, d.gradeYear) }));
     }
     byLevel.push({ level, courses: levelDivisions.length, students: levelDivisions.length * config.studentsPerCourse, teachers: teachers.length - firstTeacher, subjects: new Set(subjects.slice(firstSubject).map((s) => s.name)).size });
   }
@@ -175,6 +301,7 @@ export const planDemoSchool = (input?: Partial<SizedDemoConfig> | null): DemoPla
   const studentAccounts = byLevel.find((l) => l.level === 'SECUNDARIO')?.students ?? 0;
   const people = STAFF.length + teachers.length + guardians + studentAccounts;
   const pricePerPerson = planPrice(DEFAULT_PLAN);
+  const { timetable, unscheduled } = buildTimetable(levels, divisions, assignments);
   return {
     config,
     levels,
@@ -182,6 +309,8 @@ export const planDemoSchool = (input?: Partial<SizedDemoConfig> | null): DemoPla
     subjects,
     teachers,
     assignments,
+    timetable,
+    unscheduled,
     totals: { byLevel, courses: divisions.length, students, guardians, teachers: teachers.length, staff: STAFF.length, studentAccounts, people, pricePerPerson, monthly: people * pricePerPerson },
   };
 };
@@ -235,6 +364,57 @@ export const createSizedDemoSchool = async (o: { name: string; slug: string; pas
   const subjects = await bulk<M.Subject>(M.Subject as never, plan.subjects.map((s) => ({ schoolId: school.id, levelId: lv[s.level]!.id, name: s.name, code: null, gradeYear: s.gradeYear })));
   const divisions = await bulk<M.Division>(M.Division as never, plan.divisions.map((d) => ({ schoolId: school.id, levelId: lv[d.level]!.id, academicYearId: year.id, name: d.name, gradeYear: d.gradeYear, section: d.section, shift: 'Mañana' })));
   await bulk(M.TeachingAssignment as never, plan.assignments.map((a) => ({ schoolId: school.id, divisionId: divisions[a.division].id, subjectId: subjects[a.subject].id, teacherId: teacherUsers[a.teacher].id })));
+  // --- Horarios: el de cada nivel (entrada, módulo y recreos) y el legajo de cada persona con su semana ---
+  for (const level of plan.levels) {
+    const g = DEMO_GRIDS[level];
+    await lv[level]!.update({ settings: { ...lv[level]!.settings, timetable: { start: g.start, moduleMinutes: g.moduleMinutes, breaks: g.breaks } } });
+  }
+  const startDate = `${YEAR}-03-01`;
+  const position = (userId: number, p: { title: string; kind: 'CARGO' | 'HORAS_CATEDRA'; level: LevelType | null; schedule: object[]; weeklyHours: number; moduleMinutes?: number }) => ({
+    schoolId: school.id, userId, title: p.title, kind: p.kind, situation: 'TITULAR', weeklyHours: p.weeklyHours, shift: 'Mañana', levelId: p.level ? lv[p.level]?.id ?? null : null,
+    startDate, endDate: null, schedule: p.schedule, notes: null, moduleMinutes: p.moduleMinutes ?? 40, payMode: 'NONE', rate: 0, active: true,
+  });
+  const hoursBetween = (from: string, to: string) => (toMin(to) - toMin(from)) / 60;
+  const STAFF_HOURS: Record<string, { title: string; days: number[]; from: string; to: string }> = {
+    representante: { title: 'Representante Legal', days: [1, 3, 5], from: '09:00', to: '12:00' },
+    directora: { title: 'Directora de Primario', days: DAYS, from: '07:45', to: '12:45' },
+    vicedirectora: { title: 'Vicedirectora de Primario', days: DAYS, from: '08:00', to: '13:00' },
+    rectora: { title: 'Rectora de Secundario', days: DAYS, from: '07:15', to: '13:00' },
+    secretaria: { title: 'Secretaria', days: DAYS, from: '08:00', to: '14:00' },
+    preceptora: { title: 'Preceptora de Secundario', days: DAYS, from: '07:15', to: '12:45' },
+    administracion: { title: 'Administración', days: DAYS, from: '09:00', to: '15:00' },
+  };
+  const positions: object[] = STAFF.map(([, , alias, , level], i) => {
+    const h = STAFF_HOURS[alias];
+    return position(staffUsers[i].id, { title: h.title, kind: 'CARGO', level: level && lv[level] ? level : null, weeklyHours: h.days.length * hoursBetween(h.from, h.to), schedule: h.days.map((day) => ({ day, from: h.from, to: h.to })) });
+  });
+  const times = new Map(plan.levels.map((level) => [level, periodTimes(level)]));
+  plan.teachers.forEach((t, i) => {
+    const classes = plan.timetable.filter((c) => c.teacher === i).sort((a, b) => a.day - b.day || a.period - b.period);
+    const g = DEMO_GRIDS[t.level];
+    const homeroom = t.teaches.startsWith('Maestra');
+    const slots = classes.map((c) => {
+      const tt = times.get(t.level)!;
+      return {
+        day: c.day, from: tt[c.period].from, to: tt[c.period + c.size - 1].to,
+        ...(homeroom ? {} : { modules: c.size }),
+        subjectId: subjects[c.subject].id, divisionId: divisions[c.division].id,
+        label: `${plan.subjects[c.subject].name} · ${plan.divisions[c.division].name}`,
+      };
+    });
+    const modules = classes.reduce((sum, c) => sum + c.size, 0);
+    const course = homeroom ? plan.divisions[plan.assignments.find((a) => a.teacher === i)!.division].name : null;
+    positions.push(position(teacherUsers[i].id, {
+      title: homeroom ? `${t.teaches} · ${course}` : `Docente de ${t.teaches}`,
+      kind: homeroom ? 'CARGO' : 'HORAS_CATEDRA',
+      level: t.level,
+      schedule: slots,
+      weeklyHours: homeroom ? Math.round((modules * g.moduleMinutes) / 30) / 2 : modules,
+      moduleMinutes: g.moduleMinutes,
+    }));
+  });
+  await bulk(M.StaffPosition as never, positions);
+
   /** Materias de cada curso con su docente, en el orden del plan (la primera es la de la docente del curso). */
   const taught = plan.divisions.map((_, d) => plan.assignments.filter((a) => a.division === d).map((a) => ({ subject: subjects[a.subject], teacher: teacherUsers[a.teacher] })));
   const periods = new Map<LevelType, M.GradingPeriod[]>();

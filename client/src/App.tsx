@@ -1,4 +1,4 @@
-import { lazy, Suspense, ReactNode } from 'react';
+import { lazy, Suspense, ReactNode, useState } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { useSchool } from './school/SchoolContext';
@@ -116,13 +116,23 @@ const Landing = () => {
   return <Spinner center />;
 };
 
+/**
+ * Pantalla de ingreso. Con una sesión abierta se va al inicio, salvo que el enlace traiga usuario y contraseña
+ * (QR o enlace de una cuenta, ej: los usuarios de un colegio demo): ahí se muestra el ingreso para cambiar de cuenta.
+ */
+const LoginRoute = () => {
+  const { user } = useAuth();
+  const [switching] = useState(() => /(^#|&)u=/.test(window.location.hash));
+  return user && !switching ? <Navigate to="/" replace /> : <LoginPage />;
+};
+
 export default function App() {
   const { user } = useAuth();
   return (
     <Suspense fallback={<Spinner center />}>
       <Routes>
-        <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
-        <Route path="/c/:slug" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
+        <Route path="/login" element={<LoginRoute />} />
+        <Route path="/c/:slug" element={<LoginRoute />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         {/* Juego en vivo: los alumnos entran con PIN, sin cuenta. */}
