@@ -68,3 +68,19 @@ export const createContract = { params: idParam, body: contractBody };
 export const updateContract = { params: idParam, body: contractBody };
 /** DELETE /contracts/:id */
 export const deleteContract = { params: idParam };
+
+// ---------- Colegios de demostración ----------
+/** POST /demo-schools */
+export const createDemoSchool = {
+  body: z.object({
+    name: z.string().trim().min(3).max(160),
+    slug: z.string().trim().regex(/^[a-z0-9-]{3,80}$/, 'solo minúsculas, números y guiones (ej: demo-san-antonio)'),
+  }),
+};
+/** POST /schools/:id/demo-password */
+export const resetDemoPassword = { params: idParam };
+/** POST /schools/:id/legal-rep-access */
+export const legalRepAccess = {
+  params: idParam,
+  body: z.object({ firstName: z.string().trim().min(1).max(80), lastName: z.string().trim().min(1).max(80), email: z.string().trim().toLowerCase().email().max(120) }),
+};

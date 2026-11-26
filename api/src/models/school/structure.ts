@@ -22,6 +22,8 @@ export class School extends Model<InferAttributes<School>, InferCreationAttribut
   /** Tope opcional de almacenamiento del colegio entero, en MB (null = sin tope: manda el espacio del plan de cada persona). */
   declare storageQuotaMb: CreationOptional<number | null>;
   declare active: CreationOptional<boolean>;
+  /** Colegio de demostración (datos ficticios, creado desde la consola): no se factura. */
+  declare isDemo: CreationOptional<boolean>;
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
 }
@@ -38,6 +40,7 @@ School.init(
     logoUrl: { type: DataTypes.STRING(500), allowNull: true },
     storageQuotaMb: { type: DataTypes.INTEGER, allowNull: true },
     active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+    isDemo: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     createdAt: DataTypes.DATE,
     updatedAt: DataTypes.DATE,
   },

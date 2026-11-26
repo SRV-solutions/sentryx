@@ -1,13 +1,14 @@
 import { FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Building2, Copy, ExternalLink, Users, GraduationCap, Trash2, AlertTriangle, Handshake } from 'lucide-react';
+import { Plus, Building2, Copy, ExternalLink, Users, GraduationCap, Trash2, AlertTriangle, Handshake, FlaskConical, KeyRound, Send } from 'lucide-react';
 import { apiGet, apiSend, setSchoolId } from '../../lib/api';
 import { useSchool } from '../../school/SchoolContext';
 import { Badge, Empty, ErrorBox, Field, PageHeader, Sheet, Skeleton, useToast, fmtDate } from '../../ui';
 import { CredentialsSheet, type Credential } from '../../school/CredentialsSheet';
 import type { LevelType } from '../../school/types';
 import { SchoolContractsSheet } from './SchoolContracts';
+import { DemoAccountsSheet, LegalRepAccessSheet, NewDemoSchoolSheet, type DemoAccounts } from './DemoSchools';
 import { periodLabel, termsLabel, type ContractCharge } from '../../school/contracts';
 
 interface SchoolRow {
@@ -16,6 +17,8 @@ interface SchoolRow {
   slug: string;
   cue: string | null;
   active: boolean;
+  /** Colegio de demostración: datos ficticios, cuentas @example.com, no se factura. */
+  isDemo: boolean;
   createdAt: string;
   levels: string[] | null;
   activeUsers: number;
@@ -151,17 +154,25 @@ export default function PlatformSchoolsPage() {
   const toast = useToast();
   const { switchSchool } = useSchool();
   const navigate = useNavigate();
+  const link = (slug: string) => `${window.location.origin}/c/${slug}`;
   const [creating, setCreating] = useState(false);
   const [creds, setCreds] = useState<Credential[]>([]);
   const [deleting, setDeleting] = useState<SchoolRow | null>(null);
   const [contractsOf, setContractsOf] = useState<SchoolRow | null>(null);
+  const [creatingDemo, setCreatingDemo] = useState(false);
+  const [demoAccounts, setDemoAccounts] = useState<DemoAccounts | null>(null);
+  const [accessOf, setAccessOf] = useState<SchoolRow | null>(null);
+  const demoPassword = useMutation({
+    mutationFn: (s: SchoolRow) => apiSend<{ password: string; accounts: DemoAccounts['accounts'] }>('POST', `/platform/schools/${s.id}/demo-password`),
+    onSuccess: (r, s) => setDemoAccounts({ schoolName: s.name, loginUrl: link(s.slug), password: r.password, accounts: r.accounts }),
+    onError: (e: Error) => toast(e.message, true),
+  });
   const q = useQuery({ queryKey: ['platform-schools'], queryFn: () => apiGet<SchoolRow[]>('/platform/schools') });
   const toggle = useMutation({
     mutationFn: (s: SchoolRow) => apiSend('PATCH', `/platform/schools/${s.id}`, { active: !s.active }),
     onSuccess: (_r, s) => (qc.invalidateQueries({ queryKey: ['platform-schools'] }), toast(s.active ? 'Colegio suspendido' : 'Colegio reactivado')),
     onError: (e: Error) => toast(e.message, true),
   });
-  const link = (slug: string) => `${window.location.origin}/c/${slug}`;
   const enter = (s: SchoolRow) => {
     setSchoolId(s.id);
     switchSchool(s.id);
@@ -173,7 +184,12 @@ export default function PlatformSchoolsPage() {
       <PageHeader
         title="Colegios"
         subtitle="Plataforma Sentryx · cada colegio es un espacio propio con sus niveles, personas y datos."
-        actions={<button className="btn" onClick={() => setCreating(true)}><Plus size={18} /> Nuevo colegio</button>}
+        actions={
+          <div className="row wrap">
+            <button className="btn btn-ghost" onClick={() => setCreatingDemo(true)}><FlaskConical size={18} /> Colegio demo</button>
+            <button className="btn" onClick={() => setCreating(true)}><Plus size={18} /> Nuevo colegio</button>
+          </div>
+        }
       />
       {q.error && <ErrorBox error={q.error} retry={() => q.refetch()} />}
       {q.isLoading && <Skeleton count={3} h={120} />}
@@ -183,13 +199,13 @@ export default function PlatformSchoolsPage() {
           <div key={s.id} className="card card-pad stack" style={{ opacity: s.active ? 1 : 0.6 }}>
             <div className="row-between">
               <div className="h3">{s.name}</div>
-              {!s.active && <Badge tone="danger">Suspendido</Badge>}
+              <span className="row" style={{ gap: 6 }}>{s.isDemo && <Badge tone="warn"><FlaskConical size={12} /> Demo</Badge>}{!s.active && <Badge tone="danger">Suspendido</Badge>}</span>
             </div>
             <div className="xs muted">{(s.levels ?? []).join(' · ') || 'Sin niveles'}{s.cue ? ` · CUE ${s.cue}` : ''} · alta {fmtDate(s.createdAt)}</div>
             <div className="row wrap" style={{ gap: 6 }}>
               <Badge tone="info"><Users size={12} /> {s.activeUsers} usuarios activos</Badge>
               <Badge><GraduationCap size={12} /> {s.students} alumnos</Badge>
-              <Badge tone="accent">{ars(s.estimatedMonthly)}/mes</Badge>
+              {s.isDemo ? <Badge>No se factura</Badge> : <Badge tone="accent">{ars(s.estimatedMonthly)}/mes</Badge>}
             </div>
             {s.contract && (
               <div className="small">
@@ -211,7 +227,9 @@ export default function PlatformSchoolsPage() {
             </div>
             <div className="row wrap">
               <button className="btn btn-sm" onClick={() => enter(s)} disabled={!s.active}><ExternalLink size={14} /> Entrar al colegio</button>
-              <button className="btn btn-sm btn-ghost" onClick={() => setContractsOf(s)}><Handshake size={14} /> Acuerdo y topes</button>
+              <button className="btn btn-sm btn-ghost" onClick={() => setAccessOf(s)} disabled={!s.active}><Send size={14} /> Dar acceso</button>
+              {s.isDemo && <button className="btn btn-sm btn-ghost" disabled={demoPassword.isPending} onClick={() => window.confirm('Se genera una contraseña nueva para todos los usuarios demo de este colegio y la anterior deja de servir. ¿Seguimos?') && demoPassword.mutate(s)}><KeyRound size={14} /> Nueva clave demo</button>}
+              {!s.isDemo && <button className="btn btn-sm btn-ghost" onClick={() => setContractsOf(s)}><Handshake size={14} /> Acuerdo y topes</button>}
               <button className="btn btn-sm btn-ghost" onClick={() => toggle.mutate(s)}>{s.active ? 'Suspender' : 'Reactivar'}</button>
               {!s.active && <button className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }} onClick={() => setDeleting(s)}><Trash2 size={14} /> Eliminar</button>}
             </div>
@@ -231,6 +249,9 @@ export default function PlatformSchoolsPage() {
       )}
       {deleting && <DeleteSchoolSheet school={deleting} onClose={() => setDeleting(null)} />}
       {contractsOf && <SchoolContractsSheet school={contractsOf} onClose={() => setContractsOf(null)} />}
+      {creatingDemo && <NewDemoSchoolSheet onClose={() => setCreatingDemo(false)} onCreated={(d) => (setCreatingDemo(false), toast(`Colegio demo "${d.schoolName}" creado`), setDemoAccounts(d))} />}
+      <DemoAccountsSheet data={demoAccounts} onClose={() => setDemoAccounts(null)} />
+      {accessOf && <LegalRepAccessSheet school={accessOf} onClose={() => setAccessOf(null)} onDone={(c) => (setAccessOf(null), setCreds(c))} />}
       <CredentialsSheet items={creds} onClose={() => setCreds([])} title="Acceso de la Representante Legal" />
     </div>
   );

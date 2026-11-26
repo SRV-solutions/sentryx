@@ -53,12 +53,12 @@ export const ROLE_LABELS: Record<SchoolRole, string> = {
 
 export const ATTENDANCE_LABELS: Record<AttendanceStatus, string> = { PRESENTE: 'Presente', AUSENTE: 'Ausente', TARDE: 'Tarde', RETIRO: 'Retiro ant.' };
 
-export interface SchoolSummary { id: number; name: string; slug: string; logoUrl: string | null }
+export interface SchoolSummary { id: number; name: string; slug: string; logoUrl: string | null; isDemo?: boolean }
 
 export interface SchoolSession {
   /** Funciones que dependen de la configuración del servidor (ej: adjuntos requieren el almacenamiento R2). */
   features?: { fileUploads: boolean; maxUploadMb?: number };
-  school: { id: number; name: string; slug: string; logoUrl: string | null };
+  school: { id: number; name: string; slug: string; logoUrl: string | null; isDemo?: boolean };
   /** Niveles a los que tiene acceso el personal (selector de nivel). */
   levels: Array<{ id: number; name: string; type: LevelType }>;
   activeLevelId: number | null;

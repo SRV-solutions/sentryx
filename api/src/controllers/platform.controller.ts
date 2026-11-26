@@ -10,9 +10,12 @@ import { QueryTypes } from 'sequelize';
 import { Op } from 'sequelize';
 import { School, UserRole, SchoolContract, AccessPeriod, Student, sequelize } from '../models';
 import { priceContract } from '../services/contracts';
-import { asyncHandler, notFound, conflict } from '../lib/http';
+import bcrypt from 'bcrypt';
+import { asyncHandler, notFound, conflict, badRequest } from '../lib/http';
+import { createDemoSchool, DEMO_ROLES } from '../services/demoSchool';
+import { demoDomain, isUndeliverableEmail } from '../lib/emails';
 import { createSchool } from '../services/schoolSetup';
-import { findOrCreatePerson, sendWelcome, isTechEmail, loginLink } from '../services/accounts';
+import { findOrCreatePerson, sendWelcome, isTechEmail, loginLink, tempPassword as newTempPassword, resetToTemporaryPassword } from '../services/accounts';
 import { billingFor, cycleOf, reconcileAccess } from '../services/billing';
 import { publicSchool } from '../services/branding';
 import { invalidateSchoolSession } from '../services/schoolSession';
@@ -31,7 +34,7 @@ import { brandEmail } from '../lib/emailTemplate';
 // GET /schools
 export const listSchools = asyncHandler(async (_req, res) => {
     const rows = (await sequelize.query(
-      `SELECT s.id, s.name, s.slug, s.cue, s.active, s."createdAt",
+      `SELECT s.id, s.name, s.slug, s.cue, s.active, s."isDemo", s."createdAt",
               (SELECT json_agg(l.name ORDER BY l.id) FROM "Level" l WHERE l."schoolId" = s.id) AS levels,
               (SELECT COUNT(*)::int FROM "AccessPeriod" p WHERE p."schoolId" = s.id AND p."endedAt" IS NULL) AS "activeUsers",
               (SELECT COALESCE(SUM(CASE COALESCE(pa.plan, :defaultPlan) ${PLAN_CATALOG.map((p) => `WHEN '${p.code}' THEN ${p.price}`).join(' ')} END), 0)::int
@@ -101,14 +104,160 @@ export const updateSchool = asyncHandler(async (req, res) => {
 // GET /billing
 export const getPlatformBilling = asyncHandler(async (req, res) => {
     const cycle = (req.query as { cycle?: string }).cycle ?? cycleOf();
-    const schools = await School.findAll({ attributes: ['id', 'name', 'active'], order: [['name', 'ASC']] });
+    const schools = await School.findAll({ attributes: ['id', 'name', 'active', 'isDemo'], order: [['name', 'ASC']] });
     const rows = [];
     for (const s of schools) {
       const b = await billingFor(s.id, cycle);
-      rows.push({ schoolId: s.id, name: s.name, active: s.active, status: b.status, billableUsers: b.billableUsers, activeNow: b.activeNow, byCategory: b.byCategory, byPlan: b.byPlan, total: b.total, contract: b.contract && { name: b.contract.name, listTotal: b.contract.listTotal } });
+      rows.push({ schoolId: s.id, name: s.name, active: s.active, demo: s.isDemo, status: b.status, billableUsers: b.billableUsers, activeNow: b.activeNow, byCategory: b.byCategory, byPlan: b.byPlan, total: b.total, contract: b.contract && { name: b.contract.name, listTotal: b.contract.listTotal } });
     }
-    res.json({ cycle, currentCycle: cycleOf(), unitPrice: env.BILLING_PRICE_ARS, schools: rows, billableUsers: rows.reduce((t, r) => t + r.billableUsers, 0), total: rows.reduce((t, r) => t + r.total, 0) });
+    // Los colegios de demostración se listan, pero no suman: no se facturan.
+    const billed = rows.filter((r) => !r.demo);
+    res.json({ cycle, currentCycle: cycleOf(), unitPrice: env.BILLING_PRICE_ARS, schools: rows, billableUsers: billed.reduce((t, r) => t + r.billableUsers, 0), total: billed.reduce((t, r) => t + r.total, 0) });
   });
+
+// ---------- Colegios de demostración ----------
+
+/** Contraseña compartida de las cuentas demo: fácil de dictar y de escribir en una tablet. */
+const demoPassword = () => `Demo-${newTempPassword().slice(0, 6)}`;
+
+/** Cuentas de relleno de un colegio demo: las que siguen con el email @example.com de ese colegio. */
+const demoAccountsWhere = (schoolId: number) => ({ email: { [Op.like]: `%@${demoDomain(schoolId)}` } });
+
+/**
+ * Crea un colegio de demostración con datos ficticios y un usuario por cada rol. Las cuentas usan emails
+ * @d<id>.example.com (no reciben correo) y DNIs 99.xxx.xxx (fuera del rango real). Después, con
+ * "Dar acceso", la Representante Legal de relleno pasa a ser la persona real del colegio visitado.
+ */
+// POST /demo-schools
+export const createDemoSchoolHandler = asyncHandler(async (req, res) => {
+  const { name, slug } = req.body as { name: string; slug: string };
+  if (await School.count({ where: { slug } })) throw conflict(`Ya existe un colegio con el identificador "${slug}".`);
+  const password = demoPassword();
+  let demo: Awaited<ReturnType<typeof createDemoSchool>>;
+  try {
+    demo = await createDemoSchool({
+      name,
+      slug,
+      password,
+      isDemo: true,
+      domain: demoDomain,
+      tag: (id) => `d${id}`,
+      userDniStart: null,
+      studentDniStart: (id) => 99_000_000 + id * 100,
+      studentAccountsWithDni: true,
+    });
+  } catch (err) {
+    // Si quedó a medio armar, se suspende para poder eliminarlo desde la consola.
+    await School.update({ active: false }, { where: { slug } });
+    throw err;
+  }
+  invalidateSchoolSession();
+  await audit({ schoolId: demo.school.id, userId: req.user!.id, entity: 'School', entityId: demo.school.id, action: 'create-demo', after: { name, slug } });
+  res.status(201).json({
+    school: await publicSchool(demo.school),
+    loginUrl: `${env.FRONTEND_URL}/c/${slug}`,
+    password,
+    accounts: demo.roles,
+  });
+});
+
+/** Genera una contraseña nueva para todas las cuentas de relleno del colegio demo (si se perdió la anterior). */
+// POST /schools/:id/demo-password
+export const resetDemoPassword = asyncHandler(async (req, res) => {
+  const school = await School.findByPk(Number(req.params.id));
+  if (!school) throw notFound();
+  if (!school.isDemo) throw badRequest('Solo los colegios de demostración tienen una contraseña compartida.');
+  const password = demoPassword();
+  const accounts = await User.findAll({ where: demoAccountsWhere(school.id), attributes: ['id', 'tokenVersion'] });
+  const hash = await bcrypt.hash(password, 10);
+  // Sube tokenVersion: cierra las sesiones abiertas con la contraseña anterior.
+  await sequelize.query(`UPDATE "User" SET password = :hash, "mustChangePassword" = false, "tokenVersion" = "tokenVersion" + 1 WHERE id IN (:ids)`, { replacements: { hash, ids: accounts.length ? accounts.map((u) => u.id) : [0] } });
+  for (const u of accounts) invalidateAccountCache(u.id);
+  await audit({ schoolId: school.id, userId: req.user!.id, entity: 'School', entityId: school.id, action: 'reset-demo-password', after: { accounts: accounts.length } });
+  const domain = demoDomain(school.id);
+  const existing = new Set((await User.findAll({ where: demoAccountsWhere(school.id), attributes: ['email'], raw: true })).map((u) => u.email));
+  res.json({ password, accounts: DEMO_ROLES.map(([role, user, description]) => ({ role, login: `${user}@${domain}`, description })).filter((a) => existing.has(a.login)) });
+});
+
+/**
+ * Le da acceso de Representante Legal a una persona real y le manda sus datos de ingreso por mail.
+ *  - Colegio con Representante Legal de relleno (demo): esa cuenta pasa a ser la de la persona.
+ *  - El email ya es de alguien con cuenta: se le suma el rol (conserva su contraseña).
+ *  - Ya es Representante Legal de este colegio y nunca ingresó: se le reenvía el acceso con una contraseña nueva.
+ */
+// POST /schools/:id/legal-rep-access
+export const grantLegalRepAccess = asyncHandler(async (req, res) => {
+  const school = await School.findByPk(Number(req.params.id));
+  if (!school) throw notFound();
+  const input = req.body as { firstName: string; lastName: string; email: string };
+  if (isUndeliverableEmail(input.email)) throw badRequest('Cargá el email real de la persona: a esa dirección no le llega correo.');
+
+  const reps = (await UserRole.findAll({ where: { schoolId: school.id, role: RoleCode.REPRESENTANTE_LEGAL, active: true }, include: [{ model: User }] })) as Array<UserRole & { User?: User }>;
+  const placeholder = reps.map((r) => r.User).find((u): u is User => !!u && isUndeliverableEmail(u.email));
+  const existing = await User.findOne({ where: { email: input.email } });
+  const name = `${input.firstName} ${input.lastName}`;
+  let user: User;
+  let password: string | null = null;
+  let mode: 'new' | 'resent' | 'existing';
+
+  if (existing && reps.some((r) => r.userId === existing.id)) {
+    // Ya tiene el rol: reenvío del acceso.
+    if (existing.lastLogin) throw conflict(`${existing.firstName} ya ingresó a Sentryx con ese email. Si no recuerda su contraseña, puede usar "Olvidé mi contraseña" en la pantalla de ingreso.`);
+    password = (await resetToTemporaryPassword(existing, school.name)).tempPassword;
+    user = existing;
+    mode = 'resent';
+  } else if (existing) {
+    // La persona ya tiene cuenta en Sentryx (otro colegio o familia): se le suma el rol.
+    const [role, created] = await UserRole.findOrCreate({
+      where: { userId: existing.id, schoolId: school.id, role: RoleCode.REPRESENTANTE_LEGAL },
+      defaults: { userId: existing.id, schoolId: school.id, role: RoleCode.REPRESENTANTE_LEGAL, levelId: null, title: null },
+    });
+    if (!created && !role.active) await role.update({ active: true });
+    if (placeholder) await UserRole.update({ active: false }, { where: { userId: placeholder.id, schoolId: school.id, role: RoleCode.REPRESENTANTE_LEGAL } });
+    user = existing;
+    mode = 'existing';
+    sendMail({
+      to: existing.email,
+      subject: `Tu acceso a ${school.name} en Sentryx`,
+      html: brandEmail({
+        title: `¡Hola ${existing.firstName}!`,
+        paragraphs: [`Te dimos acceso a ${school.name} en Sentryx como Representante Legal.`, 'Entrá con tu email y tu contraseña de siempre.'],
+        box: [`Usuario: ${existing.email}`],
+        cta: { label: 'Ingresar', url: `${env.FRONTEND_URL}/c/${school.slug}` },
+      }),
+    });
+  } else if (placeholder) {
+    // Colegio demo: la Representante Legal de relleno pasa a ser esta persona.
+    password = newTempPassword();
+    await placeholder.update({ firstName: input.firstName, lastName: input.lastName, email: input.email });
+    await User.update({ password: await bcrypt.hash(password, 10), mustChangePassword: true, tokenVersion: (placeholder.tokenVersion ?? 0) + 1 }, { where: { id: placeholder.id } });
+    invalidateAccountCache(placeholder.id);
+    user = (await User.findByPk(placeholder.id))!;
+    sendWelcome(user, password, school.name);
+    mode = 'new';
+  } else {
+    const r = await sequelize.transaction(async (transaction) => {
+      const created = await findOrCreatePerson({ firstName: input.firstName, lastName: input.lastName, email: input.email, phone: null }, transaction);
+      await UserRole.create({ userId: created.user.id, schoolId: school.id, role: RoleCode.REPRESENTANTE_LEGAL, levelId: null, title: null }, { transaction });
+      return created;
+    });
+    user = r.user;
+    password = r.tempPassword;
+    if (password) sendWelcome(user, password, school.name);
+    mode = 'new';
+  }
+
+  invalidateSchoolSession();
+  await reconcileAccess(school.id);
+  await audit({ schoolId: school.id, userId: req.user!.id, entity: 'UserRole', entityId: user.id, action: 'legal-rep-access', after: { email: input.email, mode } });
+  res.json({
+    mode,
+    name,
+    emailed: env.mailEnabled,
+    loginUrl: `${env.FRONTEND_URL}/c/${school.slug}`,
+    credentials: password ? [{ name, login: user.dni ?? user.email, tempPassword: password, email: user.email }] : [],
+  });
+});
 
 // ---------- Acuerdos comerciales (plan incluido, precio pactado y topes por período) ----------
 

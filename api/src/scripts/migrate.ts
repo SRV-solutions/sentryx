@@ -535,6 +535,13 @@ const migrations: Array<{
       await addColumnIfMissing(qi, "BillingStatement", "contract", { type: DataTypes.JSONB, allowNull: true });
     },
   },
+  {
+    // Colegios de demostración creados desde la consola (no se facturan).
+    name: "2026-11-26-demo-schools",
+    up: async (qi) => {
+      await addColumnIfMissing(qi, "School", "isDemo", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false });
+    },
+  },
 ];
 
 const run = async () => {

@@ -17,6 +17,7 @@ export const publicSchool = async (school: School) => ({
   name: school.name,
   slug: school.slug,
   logoUrl: await resolveLogo(school),
+  isDemo: !!school.isDemo,
 });
 
 export const isImageAsset = async (fileId: number, schoolId: number) =>

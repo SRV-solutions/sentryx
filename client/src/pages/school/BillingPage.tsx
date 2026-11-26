@@ -29,6 +29,8 @@ interface Billing {
   total: number;
   /** Acuerdo comercial que rige ese mes (null = precio de lista). */
   contract?: ContractCharge | null;
+  /** Colegio de demostración: la cuenta es un ejemplo, no se cobra. */
+  demo?: boolean;
   lines: Line[];
 }
 
@@ -133,6 +135,13 @@ export default function BillingPage() {
 
       {b.error && <ErrorBox error={b.error} retry={() => b.refetch()} />}
       {!d && !b.error && <Skeleton count={3} h={90} />}
+
+      {d?.demo && (
+        <div className="alert alert-warn small">
+          <Info size={18} />
+          <div><b>Este es un colegio de demostración: no se factura.</b> Los montos de esta pantalla son un ejemplo de cómo se vería la cuenta con estas personas.</div>
+        </div>
+      )}
 
       {d && (
         <>

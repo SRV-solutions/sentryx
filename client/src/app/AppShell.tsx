@@ -211,7 +211,7 @@ export const AppShell = ({ children, title }: { children: ReactNode; title?: str
             <Crest size={36} />
             <span className="grow" style={{ minWidth: 0 }}>
               <span className="h3" style={{ display: 'block', lineHeight: 1.2 }}>{session.school.name}</span>
-              <span className="xs muted truncate" style={{ display: 'block' }}>{contextLabel}</span>
+              <span className="xs muted truncate" style={{ display: 'block' }}>{session.school.isDemo && <b style={{ color: 'var(--accent)' }}>Demo · </b>}{contextLabel}</span>
             </span>
             {canSwitch && <ChevronDown size={16} className="muted" />}
           </button>

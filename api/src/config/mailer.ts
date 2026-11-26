@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import { env } from './env';
+import { isUndeliverableEmail } from '../lib/emails';
 
 export const transporter = nodemailer.createTransport({
   ...(env.SMTP_HOST ? { host: env.SMTP_HOST, port: env.SMTP_PORT, secure: env.SMTP_PORT === 465 } : { service: 'gmail' }),
@@ -40,10 +41,13 @@ const pump = () => {
  */
 export const sendMail = (mails: Mail | Mail[]) => {
   if (!env.mailEnabled) return;
-  queue.push(...(Array.isArray(mails) ? mails : [mails]));
+  // Las cuentas de demostración (@example.com y similares) no reciben correo: rebotaría y daña la reputación del remitente.
+  queue.push(...(Array.isArray(mails) ? mails : [mails]).filter((mail) => !isUndeliverableEmail(mail.to)));
   pump();
 };
 
 /** Envío inmediato (para flujos donde el usuario espera el mail, ej: reseteo de contraseña). */
-export const sendMailNow = (mail: Mail) =>
-  transporter.sendMail({ from: FROM(), ...mail });
+export const sendMailNow = async (mail: Mail) => {
+  if (isUndeliverableEmail(mail.to)) return;
+  await transporter.sendMail({ from: FROM(), ...mail });
+};
