@@ -1,0 +1,559 @@
+/**
+ * COBRO DE CUOTAS POR TRANSFERENCIA (models/school/payments.ts).
+ *
+ * Flujo: Administración emite las cuotas → la familia ve lo que debe y los datos de la cuenta del colegio →
+ * transfiere y sube el comprobante (las cuotas pasan a "En revisión") → Administración o la Representante Legal
+ * lo comparan con el extracto del banco y lo aprueban (cuotas pagadas) o lo rechazan con un motivo (vuelven a
+ * pendientes). La plata va directo a la cuenta del colegio: Sentryx no la toca.
+ */
+import { Op, QueryTypes } from 'sequelize';
+import { z } from 'zod';
+import { FeeBatch, FeeCharge, FileAsset, PaymentAccount, PaymentProof, StudentGuardian, Student, User, UserRole, Level, Division, sequelize } from '../models';
+import { asyncHandler, badRequest, conflict, forbidden, notFound } from '../lib/http';
+import { audit } from '../services/audit';
+import { notify } from '../services/notifications';
+import { signFiles } from '../services/files';
+import { SchoolSession } from '../services/schoolSession';
+import { permissionsForRoles } from '../services/rbac';
+import { staffRoleCodes } from '../services/roleRegistry';
+import { Entity, Action, permissionKey } from '../constants/permissions';
+import { RoleCode } from '../constants/roles';
+import { todayLocal, cycleOf, cycleBounds } from '../lib/cycles';
+import type { FeeAudience, FeeKind } from '../models/school/payments';
+import * as V from '../validators/payments.validator';
+
+const ars = (n: number) => n.toLocaleString('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2 }).replace(/,00$/, '');
+const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+export const FEE_KIND_LABELS: Record<FeeKind, string> = { CUOTA: 'Cuota', MATRICULA: 'Matrícula', EXTRAPROGRAMATICA: 'Extraprogramática', OTRO: 'Otro' };
+
+const query = <T>(sql: string, replacements: Record<string, unknown>) => sequelize.query(sql, { replacements, type: QueryTypes.SELECT }) as Promise<T[]>;
+
+// Búsqueda sin tildes ni mayúsculas, sin depender de la extensión unaccent (como en services/audience.ts).
+const ACCENTS = ['áàäâãéèëêíìïîóòöôõúùüûñçÁÀÄÂÃÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑÇ', 'aaaaaeeeeiiiiooooouuuuncAAAAAEEEEIIIIOOOOOUUUUNC'];
+const fold = (sqlExpr: string) => `lower(translate(${sqlExpr}, '${ACCENTS[0]}', '${ACCENTS[1]}'))`;
+const foldJs = (v: string) => v.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+
+/** Clave para comparar números de operación: los dígitos sin ceros adelante (si tiene al menos 4); si no, el texto tal cual. */
+const opKey = (v: string) => {
+  const digits = v.replace(/[^0-9]/g, '');
+  return digits.length >= 4 ? digits.replace(/^0+/, '') || '0' : v;
+};
+const OP_DIGITS = `regexp_replace(p."operationNumber", '[^0-9]', '', 'g')`;
+const OP_KEY_SQL = `(CASE WHEN length(${OP_DIGITS}) >= 4 THEN COALESCE(NULLIF(ltrim(${OP_DIGITS}, '0'), ''), '0') ELSE p."operationNumber" END)`;
+
+/** Si la persona mira un nivel (selector) o tiene alcance parcial, solo los alumnos de esos cursos. */
+const scopeSql = (session: SchoolSession, alias = 'c') =>
+  session.scope.all
+    ? ''
+    : `AND ${alias}."studentId" IN (SELECT e."studentId" FROM "Enrollment" e WHERE e."academicYearId" = :yid AND e.status = 'ACTIVE' AND e."divisionId" IN (:scopeDivs))`;
+const scopeParams = (session: SchoolSession) => ({ yid: session.academicYearId ?? 0, scopeDivs: session.scope.divisionIds.length ? session.scope.divisionIds : [0] });
+
+/** Quienes revisan comprobantes: los roles del colegio con payments:update (Administración y Representante Legal por defecto). */
+const approverIds = async (schoolId: number, exceptUserId?: number) => {
+  const key = permissionKey(Entity.PAYMENTS, Action.UPDATE);
+  const codes: string[] = [];
+  for (const code of staffRoleCodes(schoolId)) if ((await permissionsForRoles([code as RoleCode])).has(key)) codes.push(code);
+  if (!codes.length) return [];
+  const rows = await UserRole.findAll({ where: { schoolId, active: true, role: codes }, attributes: ['userId'], raw: true });
+  return [...new Set(rows.map((r) => r.userId as number))].filter((id) => id !== exceptUserId);
+};
+
+/** Familiares que reciben avisos de esos alumnos. */
+const guardiansOf = async (studentIds: number[]) =>
+  studentIds.length
+    ? [...new Set((await StudentGuardian.findAll({ where: { studentId: studentIds, active: true, receivesCommunications: true }, attributes: ['userId'], raw: true })).map((g) => g.userId as number))]
+    : [];
+
+// ======================= Cuenta del colegio =======================
+
+// GET /payments/account
+export const getAccount = asyncHandler(async (req, res) => {
+  const account = await PaymentAccount.findOne({ where: { schoolId: req.schoolSession!.schoolId } });
+  res.json(account ? { holder: account.holder, cuit: account.cuit, bank: account.bank, cbu: account.cbu, alias: account.alias, instructions: account.instructions, updatedAt: account.updatedAt } : null);
+});
+
+/** Cambiar los datos de la cuenta: queda auditado y se avisa a la Representante Legal (cambiar un CBU es el fraude típico). */
+// PUT /payments/account
+export const putAccount = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const input = req.body as z.infer<typeof V.putAccount.body>;
+  const data = { holder: input.holder, cuit: input.cuit, bank: input.bank, cbu: input.cbu ?? null, alias: input.alias ?? null, instructions: input.instructions ?? null, updatedById: session.userId };
+  const existing = await PaymentAccount.findOne({ where: { schoolId: session.schoolId } });
+  const before = existing ? { holder: existing.holder, cuit: existing.cuit, bank: existing.bank, cbu: existing.cbu, alias: existing.alias } : null;
+  const account = existing ? await existing.update(data) : await PaymentAccount.create({ schoolId: session.schoolId, ...data });
+  await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'PaymentAccount', entityId: account.id, action: existing ? 'update' : 'create', before, after: { holder: data.holder, cuit: data.cuit, bank: data.bank, cbu: data.cbu, alias: data.alias } });
+  const changedDestination = !before || before.cbu !== data.cbu || before.alias !== data.alias;
+  if (changedDestination) {
+    const legalReps = (await UserRole.findAll({ where: { schoolId: session.schoolId, role: RoleCode.REPRESENTANTE_LEGAL, active: true }, attributes: ['userId'], raw: true }))
+      .map((r) => r.userId as number)
+      .filter((id) => id !== session.userId);
+    if (legalReps.length) {
+      notify({
+        userIds: legalReps,
+        title: 'Cambiaron los datos de la cuenta para cobrar',
+        message: `Ahora las familias transfieren a ${data.alias ?? ''}${data.alias && data.cbu ? ' · ' : ''}${data.cbu ? `CBU …${data.cbu.slice(-6)}` : ''}. Si no lo reconocés, revisalo en Cobros.`,
+        type: 'payment',
+        link: '/cobros?tab=cuenta',
+        email: 'always',
+      });
+    }
+  }
+  res.json({ holder: account.holder, cuit: account.cuit, bank: account.bank, cbu: account.cbu, alias: account.alias, instructions: account.instructions, updatedAt: account.updatedAt });
+});
+
+// ======================= Resumen y cuotas =======================
+
+// GET /payments/summary
+export const getSummary = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const today = todayLocal();
+  const monthStart = cycleBounds(cycleOf()).start;
+  const [row] = await query<Record<string, string | number | null>>(
+    `SELECT COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending,
+            COALESCE(SUM(amount) FILTER (WHERE status = 'PENDING'), 0)::float AS "pendingAmount",
+            COUNT(*) FILTER (WHERE status = 'PENDING' AND "dueDate" < :today)::int AS overdue,
+            COALESCE(SUM(amount) FILTER (WHERE status = 'PENDING' AND "dueDate" < :today), 0)::float AS "overdueAmount",
+            COUNT(*) FILTER (WHERE status = 'IN_REVIEW')::int AS "inReview",
+            COALESCE(SUM(amount) FILTER (WHERE status = 'IN_REVIEW'), 0)::float AS "inReviewAmount",
+            COUNT(*) FILTER (WHERE status = 'PAID' AND "paidAt" >= :monthStart)::int AS "paidThisMonth",
+            COALESCE(SUM(amount) FILTER (WHERE status = 'PAID' AND "paidAt" >= :monthStart), 0)::float AS "paidThisMonthAmount"
+       FROM "FeeCharge" c WHERE c."schoolId" = :sid ${scopeSql(session)}`,
+    { sid: session.schoolId, today, monthStart, ...scopeParams(session) }
+  );
+  const pendingProofs = await PaymentProof.count({ where: { schoolId: session.schoolId, status: 'PENDING' } });
+  const account = await PaymentAccount.count({ where: { schoolId: session.schoolId } });
+  res.json({ ...row, pendingProofs, hasAccount: account > 0, today });
+});
+
+// GET /payments/charges
+export const listCharges = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const { status, divisionId, batchId, q, page, limit } = req.query as unknown as z.infer<typeof V.listCharges.query>;
+  const today = todayLocal();
+  const where: string[] = [`c."schoolId" = :sid`];
+  if (status === 'OPEN') where.push(`c.status IN ('PENDING', 'IN_REVIEW')`);
+  else if (status === 'OVERDUE') where.push(`c.status = 'PENDING' AND c."dueDate" < :today`);
+  else if (status !== 'ALL') where.push(`c.status = :status`);
+  if (divisionId) where.push(`e."divisionId" = :divisionId`);
+  if (batchId) where.push(`c."batchId" = :batchId`);
+  if (q) where.push(`(${fold(`s."firstName" || ' ' || s."lastName"`)} LIKE :q OR ${fold(`s."lastName" || ' ' || s."firstName"`)} LIKE :q OR ${fold('c.concept')} LIKE :q OR s.dni LIKE :qRaw)`);
+  const params = { sid: session.schoolId, today, status, divisionId, batchId, q: `%${foldJs(q ?? '')}%`, qRaw: `${(q ?? '').replace(/\D/g, '') || '-'}%`, ...scopeParams(session) };
+  const from = `FROM "FeeCharge" c JOIN "Student" s ON s.id = c."studentId"
+     LEFT JOIN "Enrollment" e ON e."studentId" = s.id AND e."academicYearId" = :yid AND e.status = 'ACTIVE'
+     LEFT JOIN "Division" d ON d.id = e."divisionId"
+     WHERE ${where.join(' AND ')} ${scopeSql(session)}`;
+  const [totals] = await query<{ count: number; amount: number }>(`SELECT COUNT(*)::int AS count, COALESCE(SUM(c.amount), 0)::float AS amount ${from}`, params);
+  const rows = await query<Record<string, unknown>>(
+    `SELECT c.id, c.concept, c.kind, c.amount::float AS amount, c."dueDate", c.status, c."paidAt", c."paidVia", c.note, c."batchId", c."proofId",
+            s.id AS "studentId", s."firstName", s."lastName", d.id AS "divisionId", d.name AS division,
+            (SELECT string_agg(u."firstName" || ' ' || u."lastName", ', ' ORDER BY g."isPrimary" DESC, u."lastName")
+               FROM "StudentGuardian" g JOIN "User" u ON u.id = g."userId" WHERE g."studentId" = s.id AND g.active) AS family
+       ${from}
+      ORDER BY (c.status = 'IN_REVIEW') DESC, c."dueDate" DESC, s."lastName", s."firstName", c.id
+      LIMIT :limit OFFSET :offset`,
+    { ...params, limit, offset: (page - 1) * limit }
+  );
+  const result = { totals, rows };
+  res.json({
+    data: result.rows.map((r) => ({ ...r, overdue: r.status === 'PENDING' && (r.dueDate as string) < today })),
+    totals: result.totals,
+    pagination: { totalItems: result.totals.count, currentPage: page, totalPages: Math.max(1, Math.ceil(result.totals.count / limit)) },
+  });
+});
+
+/** Carga una cuota del colegio con su alumno, si la persona la puede ver (alcance). */
+const chargeInScope = async (session: SchoolSession, id: number) => {
+  const charge = await FeeCharge.findOne({ where: { id, schoolId: session.schoolId }, include: [{ model: Student, attributes: ['id', 'firstName', 'lastName'] }] });
+  if (!charge) throw notFound('Cuota inexistente.');
+  if (!session.scope.all) {
+    const [ok] = await query(`SELECT 1 FROM "Enrollment" WHERE "studentId" = :st AND "academicYearId" = :yid AND status = 'ACTIVE' AND "divisionId" IN (:scopeDivs)`, { st: charge.studentId, ...scopeParams(session) });
+    if (!ok) throw forbidden('Ese alumno está fuera de tu alcance.');
+  }
+  return charge as FeeCharge & { Student?: Student };
+};
+
+/** Pago en efectivo o por otro medio: se registra a mano. */
+// POST /payments/charges/:id/mark-paid
+export const markPaid = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const { via, note } = req.body as z.infer<typeof V.markPaid.body>;
+  const charge = await chargeInScope(session, Number(req.params.id));
+  if (charge.status === 'IN_REVIEW') throw conflict('Esa cuota tiene un comprobante en revisión: aprobalo o rechazalo en "Comprobantes".');
+  if (charge.status !== 'PENDING') throw conflict(charge.status === 'PAID' ? 'Esa cuota ya figura pagada.' : 'Esa cuota está anulada.');
+  await charge.update({ status: 'PAID', paidAt: new Date(), paidVia: via, note: note ?? null });
+  await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'FeeCharge', entityId: charge.id, action: 'mark-paid', after: { via, note, amount: charge.amount, concept: charge.concept } });
+  const student = charge.Student!;
+  notify({
+    userIds: await guardiansOf([charge.studentId]),
+    title: `Registramos el pago: ${charge.concept}`,
+    message: `${student.firstName} ${student.lastName} · ${ars(charge.amount)}${via === 'CASH' ? ' en efectivo' : ''}.`,
+    type: 'payment',
+    link: '/pagos',
+    email: 'fallback',
+  });
+  res.json({ ok: true });
+});
+
+/** Anular una cuota (beca, error, baja). Queda en el historial con el motivo. */
+// POST /payments/charges/:id/cancel
+export const cancelCharge = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const { reason } = req.body as z.infer<typeof V.cancelCharge.body>;
+  const charge = await chargeInScope(session, Number(req.params.id));
+  if (charge.status === 'IN_REVIEW') throw conflict('Esa cuota tiene un comprobante en revisión: resolvelo antes de anularla.');
+  if (charge.status !== 'PENDING') throw conflict(charge.status === 'PAID' ? 'Esa cuota ya está pagada: no se puede anular.' : 'Esa cuota ya estaba anulada.');
+  await charge.update({ status: 'CANCELLED', note: reason });
+  await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'FeeCharge', entityId: charge.id, action: 'cancel', after: { reason, amount: charge.amount, concept: charge.concept } });
+  const student = charge.Student!;
+  notify({
+    userIds: await guardiansOf([charge.studentId]),
+    title: `Ya no tenés que pagar: ${charge.concept}`,
+    message: `El colegio anuló esa cuota de ${student.firstName} ${student.lastName}.`,
+    type: 'payment',
+    link: '/pagos',
+    email: 'never',
+  });
+  res.json({ ok: true });
+});
+
+// ======================= Emisiones =======================
+
+/** Alumnos activos del ciclo actual a los que llega la emisión (dentro del alcance de quien emite). */
+const audienceStudents = async (session: SchoolSession, audience: FeeAudience) => {
+  if (!session.academicYearId) throw badRequest('No hay un ciclo lectivo vigente.');
+  const filter =
+    audience.type === 'LEVEL' ? `AND d."levelId" IN (:ids)` : audience.type === 'DIVISION' ? `AND d.id IN (:ids)` : '';
+  const rows = await query<{ studentId: number; divisionId: number }>(
+    `SELECT s.id AS "studentId", d.id AS "divisionId" FROM "Enrollment" e
+       JOIN "Student" s ON s.id = e."studentId" AND s.active AND s."schoolId" = :sid
+       JOIN "Division" d ON d.id = e."divisionId" AND d."schoolId" = :sid
+      WHERE e."academicYearId" = :yid AND e.status = 'ACTIVE' ${filter}
+        ${session.scope.all ? '' : 'AND d.id IN (:scopeDivs)'}`,
+    { sid: session.schoolId, ids: audience.ids.length ? audience.ids : [0], ...scopeParams(session) }
+  );
+  return rows;
+};
+
+const audienceLabel = async (schoolId: number, audience: FeeAudience) => {
+  if (audience.type === 'SCHOOL') return 'Todo el colegio';
+  const names =
+    audience.type === 'LEVEL'
+      ? (await Level.findAll({ where: { schoolId, id: audience.ids }, attributes: ['name'], order: [['id', 'ASC']] })).map((l) => l.name)
+      : (await Division.findAll({ where: { schoolId, id: audience.ids }, attributes: ['name'], order: [['gradeYear', 'ASC'], ['name', 'ASC']] })).map((d) => d.name);
+  return names.length > 4 ? `${names.slice(0, 4).join(', ')} y ${names.length - 4} más` : names.join(', ');
+};
+
+// POST /payments/batches/preview
+export const previewBatch = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const { audience } = req.body as z.infer<typeof V.previewBatch.body>;
+  const rows = await audienceStudents(session, audience);
+  res.json({ students: rows.length, divisions: new Set(rows.map((r) => r.divisionId)).size, label: await audienceLabel(session.schoolId, audience) });
+});
+
+// GET /payments/batches
+export const listBatches = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const rows = await query<Record<string, unknown> & { audience: FeeAudience }>(
+    `SELECT b.id, b.concept, b.kind, b.amount::float AS amount, b."dueDate", b.audience, b.charges, b."cancelledAt", b."createdAt",
+            u."firstName" || ' ' || u."lastName" AS "createdBy",
+            COUNT(c.id) FILTER (WHERE c.status = 'PAID')::int AS paid,
+            COUNT(c.id) FILTER (WHERE c.status = 'PENDING')::int AS pending,
+            COUNT(c.id) FILTER (WHERE c.status = 'IN_REVIEW')::int AS "inReview",
+            COUNT(c.id) FILTER (WHERE c.status = 'CANCELLED')::int AS cancelled,
+            COALESCE(SUM(c.amount) FILTER (WHERE c.status = 'PAID'), 0)::float AS "paidAmount"
+       FROM "FeeBatch" b LEFT JOIN "FeeCharge" c ON c."batchId" = b.id LEFT JOIN "User" u ON u.id = b."createdById"
+      WHERE b."schoolId" = :sid GROUP BY b.id, u.id ORDER BY b."createdAt" DESC LIMIT 100`,
+    { sid: session.schoolId }
+  );
+  res.json(await Promise.all(rows.map(async (r) => ({ ...r, audienceLabel: await audienceLabel(session.schoolId, r.audience) }))));
+});
+
+/**
+ * Emite una cuota para todos los alumnos del destino. No duplica: si un alumno ya tiene una cuota vigente con
+ * el mismo concepto (ej: un doble clic), se lo saltea y se informa.
+ */
+// POST /payments/batches
+export const createBatch = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const input = req.body as z.infer<typeof V.createBatch.body>;
+  const targets = await audienceStudents(session, input.audience);
+  if (!targets.length) throw badRequest('No hay alumnos activos en ese destino.');
+  const studentIds = targets.map((t) => t.studentId);
+  const already = new Set(
+    (await FeeCharge.findAll({ where: { schoolId: session.schoolId, studentId: studentIds, status: { [Op.ne]: 'CANCELLED' }, concept: { [Op.iLike]: input.concept } }, attributes: ['studentId'], raw: true })).map((c) => c.studentId)
+  );
+  const fresh = studentIds.filter((id) => !already.has(id));
+  if (!fresh.length) throw conflict(`Todos esos alumnos ya tienen la cuota "${input.concept}". Si querés otra, cambiale el nombre (ej: "Cuota abril").`);
+  const batch = await sequelize.transaction(async (transaction) => {
+    const b = await FeeBatch.create(
+      { schoolId: session.schoolId, concept: input.concept, kind: input.kind, amount: input.amount, dueDate: input.dueDate, audience: input.audience, charges: fresh.length, cancelledAt: null, createdById: session.userId },
+      { transaction }
+    );
+    for (let i = 0; i < fresh.length; i += 1000) {
+      await FeeCharge.bulkCreate(
+        fresh.slice(i, i + 1000).map((studentId) => ({
+          schoolId: session.schoolId, studentId, batchId: b.id, concept: input.concept, kind: input.kind, amount: input.amount, dueDate: input.dueDate,
+          status: 'PENDING' as const, paidAt: null, paidVia: null, proofId: null, note: null, createdById: session.userId,
+        })),
+        { transaction }
+      );
+    }
+    await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'FeeBatch', entityId: b.id, action: 'create', after: { ...input, charges: fresh.length, skipped: already.size } }, transaction);
+    return b;
+  });
+  if (input.notifyFamilies) {
+    notify({
+      userIds: await guardiansOf(fresh),
+      title: `Nueva cuota: ${input.concept}`,
+      message: `${ars(input.amount)} por alumno · vence el ${dayLabel(input.dueDate)}. En "Pagos" están los datos para transferir y para subir el comprobante.`,
+      type: 'payment',
+      link: '/pagos',
+      email: 'fallback',
+    });
+  }
+  res.status(201).json({ id: batch.id, charges: fresh.length, skipped: already.size });
+});
+
+/** Anula una emisión: sus cuotas pendientes quedan anuladas; las pagadas o en revisión no se tocan. */
+// POST /payments/batches/:id/cancel
+export const cancelBatch = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const batch = await FeeBatch.findOne({ where: { id: Number(req.params.id), schoolId: session.schoolId } });
+  if (!batch) throw notFound('Emisión inexistente.');
+  if (batch.cancelledAt) throw conflict('Esa emisión ya estaba anulada.');
+  const result = await sequelize.transaction(async (transaction) => {
+    const [cancelled] = await FeeCharge.update({ status: 'CANCELLED', note: 'Emisión anulada' }, { where: { batchId: batch.id, schoolId: session.schoolId, status: 'PENDING' }, transaction });
+    const kept = await FeeCharge.count({ where: { batchId: batch.id, status: { [Op.in]: ['PAID', 'IN_REVIEW'] } }, transaction });
+    await batch.update({ cancelledAt: new Date() }, { transaction });
+    await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'FeeBatch', entityId: batch.id, action: 'cancel', after: { cancelled, kept } }, transaction);
+    return { cancelled, kept };
+  });
+  res.json(result);
+});
+
+// ======================= Comprobantes =======================
+
+interface ProofRow {
+  id: number;
+  payerId: number;
+  chargeIds: number[];
+  amount: number;
+  paidOn: string;
+  operationNumber: string | null;
+  fileId: number;
+  note: string | null;
+  status: string;
+  reviewedAt: Date | null;
+  rejectReason: string | null;
+  createdAt: Date;
+}
+
+/** Comprobantes con quien pagó, las cuotas que cubre, el archivo y los avisos para quien revisa. */
+const describeProofs = async (schoolId: number, proofs: ProofRow[], forReview: boolean) => {
+  const chargeIds = [...new Set(proofs.flatMap((p) => p.chargeIds))];
+  const charges = chargeIds.length
+    ? await query<{ id: number; concept: string; amount: number; dueDate: string; status: string; studentId: number; student: string }>(
+        `SELECT c.id, c.concept, c.amount::float AS amount, c."dueDate", c.status, s.id AS "studentId", s."firstName" || ' ' || s."lastName" AS student
+           FROM "FeeCharge" c JOIN "Student" s ON s.id = c."studentId" WHERE c.id IN (:ids) AND c."schoolId" = :sid`,
+        { ids: chargeIds, sid: schoolId }
+      )
+    : [];
+  const byId = new Map(charges.map((c) => [c.id, c]));
+  const payers = new Map(
+    (await User.findAll({ where: { id: [...new Set(proofs.map((p) => p.payerId))] }, attributes: ['id', 'firstName', 'lastName', 'dni', 'email'] })).map((u) => [u.id, u])
+  );
+  const reviewers = new Map(
+    (await User.findAll({ where: { id: [...new Set(proofs.map((p) => (p as unknown as { reviewedById: number | null }).reviewedById).filter(Boolean) as number[])] }, attributes: ['id', 'firstName', 'lastName'] })).map((u) => [u.id, u])
+  );
+  const files = new Map((await FileAsset.findAll({ where: { id: proofs.map((p) => p.fileId) }, attributes: ['id', 'name', 'mimeType', 'size'] })).map((f) => [f.id, f]));
+  // Mismo número de operación en otro comprobante (no rechazado): posible comprobante repetido. Se comparan los
+  // dígitos sin ceros adelante ("OP 0042 77" = "4277"), porque cada familia lo copia del banco a su manera.
+  const ops = [...new Set(proofs.map((p) => p.operationNumber && opKey(p.operationNumber)).filter(Boolean) as string[])];
+  const dupRows = forReview && ops.length
+    ? await query<{ id: number; operationNumber: string; key: string; status: string; createdAt: Date; payer: string }>(
+        `SELECT p.id, p."operationNumber", ${OP_KEY_SQL} AS key, p.status, p."createdAt", u."firstName" || ' ' || u."lastName" AS payer
+           FROM "PaymentProof" p JOIN "User" u ON u.id = p."payerId"
+          WHERE p."schoolId" = :sid AND p."operationNumber" IS NOT NULL AND ${OP_KEY_SQL} IN (:ops) AND p.status <> 'REJECTED'`,
+        { sid: schoolId, ops }
+      )
+    : [];
+  return proofs.map((p) => {
+    const items = p.chargeIds.map((id) => byId.get(id)).filter(Boolean) as typeof charges;
+    const expected = Math.round(items.reduce((s, c) => s + c.amount, 0) * 100) / 100;
+    const payer = payers.get(p.payerId);
+    const reviewer = reviewers.get((p as unknown as { reviewedById: number | null }).reviewedById ?? 0);
+    const file = files.get(p.fileId);
+    return {
+      id: p.id,
+      status: p.status,
+      amount: Number(p.amount),
+      expected,
+      difference: Math.round((Number(p.amount) - expected) * 100) / 100,
+      paidOn: p.paidOn,
+      operationNumber: p.operationNumber,
+      note: p.note,
+      createdAt: p.createdAt,
+      reviewedAt: p.reviewedAt,
+      reviewedBy: reviewer ? `${reviewer.firstName} ${reviewer.lastName}` : null,
+      rejectReason: p.rejectReason,
+      payer: payer ? { id: payer.id, name: `${payer.firstName} ${payer.lastName}`, dni: payer.dni } : null,
+      charges: items,
+      file: file ? { id: file.id, name: file.name, mimeType: file.mimeType, size: file.size } : null,
+      duplicates: p.operationNumber ? dupRows.filter((d) => d.key === opKey(p.operationNumber!) && d.id !== p.id).map(({ key: _key, ...d }) => d) : [],
+    };
+  });
+};
+
+// GET /payments/proofs
+export const listProofs = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const { status, page, limit } = req.query as unknown as z.infer<typeof V.listProofs.query>;
+  const where = { schoolId: session.schoolId, ...(status === 'ALL' ? {} : { status }) };
+  const { rows, count } = await PaymentProof.findAndCountAll({ where, order: status === 'PENDING' ? [['createdAt', 'ASC']] : [['updatedAt', 'DESC']], limit, offset: (page - 1) * limit });
+  res.json({
+    data: await describeProofs(session.schoolId, rows.map((r) => r.get({ plain: true }) as ProofRow), true),
+    pagination: { totalItems: count, currentPage: page, totalPages: Math.max(1, Math.ceil(count / limit)) },
+  });
+});
+
+/** El archivo del comprobante: quien lo subió, otra persona de la familia de esos alumnos, o quien cobra. */
+// GET /payments/proofs/:id/file
+export const getProofFile = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const proof = await PaymentProof.findOne({ where: { id: Number(req.params.id), schoolId: session.schoolId } });
+  if (!proof) throw notFound();
+  let allowed = proof.payerId === session.userId || session.can(Entity.PAYMENTS, Action.READ);
+  if (!allowed && session.childIds.length) {
+    allowed = (await FeeCharge.count({ where: { id: proof.chargeIds, studentId: session.childIds } })) > 0;
+  }
+  if (!allowed) throw forbidden();
+  const signed = (await signFiles([proof.fileId])).get(proof.fileId);
+  if (!signed) throw notFound('No encontramos el archivo del comprobante.');
+  res.json(signed);
+});
+
+// POST /payments/proofs/:id/approve
+export const approveProof = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const result = await sequelize.transaction(async (transaction) => {
+    const proof = await PaymentProof.findOne({ where: { id: Number(req.params.id), schoolId: session.schoolId }, lock: transaction.LOCK.UPDATE, transaction });
+    if (!proof) throw notFound();
+    // Quien cobra y además es familia del colegio no aprueba su propio pago (lo revisa otra persona).
+    if (proof.payerId === session.userId) throw forbidden('No podés aprobar tu propio comprobante: lo tiene que revisar otra persona.');
+    if (proof.status !== 'PENDING') throw conflict(proof.status === 'APPROVED' ? 'Ese comprobante ya estaba aprobado.' : 'Ese comprobante ya fue rechazado.');
+    const now = new Date();
+    const [paid] = await FeeCharge.update({ status: 'PAID', paidAt: now, paidVia: 'TRANSFER', proofId: proof.id }, { where: { id: proof.chargeIds, schoolId: session.schoolId, status: 'IN_REVIEW' }, transaction });
+    await proof.update({ status: 'APPROVED', reviewedById: session.userId, reviewedAt: now }, { transaction });
+    await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'PaymentProof', entityId: proof.id, action: 'approve', after: { amount: proof.amount, charges: paid, operationNumber: proof.operationNumber } }, transaction);
+    return { proof, paid };
+  });
+  notify({
+    userIds: [result.proof.payerId],
+    title: 'Aprobamos tu pago',
+    message: `${ars(result.proof.amount)} · ${plural(result.paid, 'cuota pagada', 'cuotas pagadas')}. ¡Gracias!`,
+    type: 'payment',
+    link: '/pagos',
+    email: 'fallback',
+  });
+  res.json({ ok: true, paid: result.paid });
+});
+
+// POST /payments/proofs/:id/reject
+export const rejectProof = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const { reason } = req.body as z.infer<typeof V.rejectProof.body>;
+  const proof = await sequelize.transaction(async (transaction) => {
+    const p = await PaymentProof.findOne({ where: { id: Number(req.params.id), schoolId: session.schoolId }, lock: transaction.LOCK.UPDATE, transaction });
+    if (!p) throw notFound();
+    if (p.payerId === session.userId) throw forbidden('No podés revisar tu propio comprobante: lo tiene que revisar otra persona.');
+    if (p.status !== 'PENDING') throw conflict(p.status === 'APPROVED' ? 'Ese comprobante ya fue aprobado.' : 'Ese comprobante ya estaba rechazado.');
+    await FeeCharge.update({ status: 'PENDING' }, { where: { id: p.chargeIds, schoolId: session.schoolId, status: 'IN_REVIEW' }, transaction });
+    await p.update({ status: 'REJECTED', reviewedById: session.userId, reviewedAt: new Date(), rejectReason: reason }, { transaction });
+    await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'PaymentProof', entityId: p.id, action: 'reject', after: { reason, amount: p.amount } }, transaction);
+    return p;
+  });
+  notify({
+    userIds: [proof.payerId],
+    title: 'Revisá tu comprobante de pago',
+    message: `No pudimos aprobar el pago de ${ars(proof.amount)}: ${reason}`,
+    type: 'payment',
+    link: '/pagos',
+    email: 'always',
+  });
+  res.json({ ok: true });
+});
+
+// ======================= Familias =======================
+
+/** Lo que debe cada hijo, los datos para transferir y los comprobantes informados. */
+// GET /payments/mine
+export const getMine = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const account = await PaymentAccount.findOne({ where: { schoolId: session.schoolId } });
+  if (!session.childIds.length) return res.json({ account: null, children: [], proofs: [], today: todayLocal() });
+  const children = await query<{ id: number; firstName: string; lastName: string; division: string | null }>(
+    `SELECT s.id, s."firstName", s."lastName", d.name AS division FROM "Student" s
+       LEFT JOIN "Enrollment" e ON e."studentId" = s.id AND e."academicYearId" = :yid AND e.status = 'ACTIVE'
+       LEFT JOIN "Division" d ON d.id = e."divisionId"
+      WHERE s.id IN (:ids) AND s."schoolId" = :sid ORDER BY s."firstName"`,
+    { ids: session.childIds, sid: session.schoolId, yid: session.academicYearId ?? 0 }
+  );
+  const charges = await FeeCharge.findAll({
+    where: { schoolId: session.schoolId, studentId: session.childIds, status: { [Op.ne]: 'CANCELLED' } },
+    order: [['dueDate', 'ASC'], ['id', 'ASC']],
+    attributes: ['id', 'studentId', 'concept', 'kind', 'amount', 'dueDate', 'status', 'paidAt', 'paidVia'],
+  });
+  const chargeIds = charges.map((c) => c.id);
+  const proofs = await PaymentProof.findAll({
+    where: { schoolId: session.schoolId, [Op.or]: [{ payerId: session.userId }, ...(chargeIds.length ? [{ chargeIds: { [Op.overlap]: chargeIds } }] : [])] },
+    order: [['createdAt', 'DESC']],
+    limit: 60,
+  });
+  const today = todayLocal();
+  res.json({
+    account: account ? { holder: account.holder, cuit: account.cuit, bank: account.bank, cbu: account.cbu, alias: account.alias, instructions: account.instructions } : null,
+    children: children.map((c) => ({
+      ...c,
+      charges: charges.filter((x) => x.studentId === c.id).map((x) => ({ ...x.get({ plain: true }), amount: Number(x.amount), overdue: x.status === 'PENDING' && x.dueDate < today })),
+    })),
+    proofs: (await describeProofs(session.schoolId, proofs.map((p) => p.get({ plain: true }) as ProofRow), false)).map((p) => ({ ...p, mine: p.payer?.id === session.userId })),
+    today,
+  });
+});
+
+/** La familia informa una transferencia: las cuotas pasan a "En revisión" y se avisa a quien cobra. */
+// POST /payments/proofs
+export const createProof = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  if (!session.isGuardian) throw forbidden('Solo las familias informan pagos de cuotas.');
+  const input = req.body as z.infer<typeof V.createProof.body>;
+  const ids = [...new Set(input.chargeIds)];
+  const file = await FileAsset.findOne({ where: { id: input.fileId, schoolId: session.schoolId, uploaderId: session.userId, purpose: 'PAYMENT', status: 'READY' } });
+  if (!file) throw badRequest('Subí el comprobante (foto o PDF) antes de enviar.');
+  if (await PaymentProof.count({ where: { fileId: file.id } })) throw conflict('Ese archivo ya se usó en otro comprobante.');
+  const proof = await sequelize.transaction(async (transaction) => {
+    const charges = await FeeCharge.findAll({ where: { id: ids, schoolId: session.schoolId }, lock: transaction.LOCK.UPDATE, transaction });
+    if (charges.length !== ids.length || charges.some((c) => !session.childIds.includes(c.studentId))) throw forbidden('Alguna de esas cuotas no es de tus hijos.');
+    const busy = charges.find((c) => c.status !== 'PENDING');
+    if (busy) throw conflict(busy.status === 'IN_REVIEW' ? `"${busy.concept}" ya tiene un comprobante en revisión.` : busy.status === 'PAID' ? `"${busy.concept}" ya figura pagada.` : `"${busy.concept}" está anulada.`);
+    const p = await PaymentProof.create(
+      { schoolId: session.schoolId, payerId: session.userId, chargeIds: ids, amount: input.amount, paidOn: input.paidOn, operationNumber: input.operationNumber ?? null, fileId: file.id, note: input.note ?? null, status: 'PENDING', reviewedById: null, reviewedAt: null, rejectReason: null },
+      { transaction }
+    );
+    await FeeCharge.update({ status: 'IN_REVIEW' }, { where: { id: ids }, transaction });
+    await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'PaymentProof', entityId: p.id, action: 'create', after: { amount: input.amount, charges: ids, operationNumber: input.operationNumber } }, transaction);
+    return p;
+  });
+  const payer = await User.findByPk(session.userId, { attributes: ['firstName', 'lastName'] });
+  notify({
+    userIds: await approverIds(session.schoolId, session.userId),
+    title: 'Nuevo comprobante de pago para revisar',
+    message: `${payer ? `${payer.firstName} ${payer.lastName}` : 'Una familia'} informó ${ars(input.amount)} por ${plural(ids.length, 'cuota', 'cuotas')}.`,
+    type: 'payment',
+    link: '/cobros',
+    email: 'never',
+  });
+  res.status(201).json({ id: proof.id });
+});

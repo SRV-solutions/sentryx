@@ -28,7 +28,7 @@ export const quotaBytes = async (schoolId: number) => {
 /** Lo que subió una persona en el colegio. Los recibos de sueldo no cuentan (los sube administración para otros). */
 export const userUsedBytes = async (schoolId: number, userId: number) => {
   const [row] = (await sequelize.query(
-    `SELECT COALESCE(SUM(size), 0)::bigint AS used FROM "FileAsset" WHERE "schoolId" = :schoolId AND "uploaderId" = :userId AND purpose <> 'PAYROLL'`,
+    `SELECT COALESCE(SUM(size), 0)::bigint AS used FROM "FileAsset" WHERE "schoolId" = :schoolId AND "uploaderId" = :userId AND purpose NOT IN ('PAYROLL', 'PAYMENT')`,
     { replacements: { schoolId, userId }, type: QueryTypes.SELECT }
   )) as Array<{ used: string }>;
   return Number(row.used);
@@ -71,6 +71,8 @@ export const createUpload = async (opts: {
   if (!ALLOWED.test(opts.contentType)) throw badRequest('Tipo de archivo no permitido. Usá PDF, documentos de Office, imágenes, audio o video.');
   // Recibos de sueldo: solo PDF y livianos (no cuentan en el espacio de nadie, así que se acotan acá).
   if (opts.purpose === 'PAYROLL' && (opts.contentType !== 'application/pdf' || opts.size > 10 * MB)) throw badRequest('Los recibos tienen que ser PDF de hasta 10 MB.');
+  // Comprobantes de transferencia: foto o PDF, livianos (tampoco cuentan en el espacio de la familia).
+  if (opts.purpose === 'PAYMENT' && (!/^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/.test(opts.contentType) || opts.size > 10 * MB)) throw badRequest('El comprobante tiene que ser una foto o un PDF de hasta 10 MB.');
   const max = maxBytesFor(opts.contentType);
   if (opts.size > max) {
     throw badRequest(
@@ -79,7 +81,7 @@ export const createUpload = async (opts: {
     );
   }
   const [quota, used, userUsed] = await Promise.all([quotaBytes(opts.schoolId), usedBytes(opts.schoolId), userUsedBytes(opts.schoolId, opts.uploaderId)]);
-  if (opts.purpose !== 'PAYROLL' && userUsed + opts.size > opts.userLimitBytes) {
+  if (opts.purpose !== 'PAYROLL' && opts.purpose !== 'PAYMENT' && userUsed + opts.size > opts.userLimitBytes) {
     const available = Math.max(0, opts.userLimitBytes - userUsed);
     throw new HttpError(
       507,

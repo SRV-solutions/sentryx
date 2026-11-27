@@ -115,15 +115,24 @@ const ALL_SCHOOL_PERMISSIONS: PermissionPair[] = [
   [Entity.SUBJECT_PROGRAMS, Action.UPDATE],
   [Entity.QUIZZES, Action.CREATE],
   [Entity.QUIZZES, Action.READ],
+  [Entity.PAYMENTS, Action.READ],
+  [Entity.PAYMENTS, Action.CREATE],
+  [Entity.PAYMENTS, Action.UPDATE],
+  [Entity.PAYMENTS, Action.MANAGE],
 ];
 
-/** Lo que solo decide la Representante Legal: planes (lo que se cobra) y sueldos. */
+/** Lo que solo decide la Representante Legal: planes (lo que se cobra), sueldos y cobros a las familias. */
 const LEGAL_REP_ONLY: PermissionPair[] = [
   [Entity.BILLING, Action.READ],
   [Entity.PLANS, Action.UPDATE],
   [Entity.PAYROLL, Action.READ],
   [Entity.PAYROLL, Action.CREATE],
   [Entity.PAYROLL, Action.DELETE],
+  // Cobros: los hace Administración (ver su rol) y la Representante Legal; la conducción no.
+  [Entity.PAYMENTS, Action.READ],
+  [Entity.PAYMENTS, Action.CREATE],
+  [Entity.PAYMENTS, Action.UPDATE],
+  [Entity.PAYMENTS, Action.MANAGE],
 ];
 
 export const ROLE_CATALOG: RoleDefinition[] = [
@@ -177,7 +186,7 @@ export const ROLE_CATALOG: RoleDefinition[] = [
   },
   {
     code: RoleCode.ADMINISTRACION, name: 'Administración', scope: RoleScope.SCHOOL, category: 'DIRECTIVO', rank: 50, schoolWide: true, leadership: false,
-    description: 'Familias, comunicación administrativa, legajos, recibos de sueldo y calendario. No ve notas.',
+    description: 'Familias, cobro de cuotas, comunicación administrativa, legajos, recibos de sueldo y calendario. No ve notas.',
     defaultPermissions: [
       [Entity.USERS, Action.READ], [Entity.USERS, Action.CREATE], [Entity.USERS, Action.UPDATE], [Entity.CONTACT_INFO, Action.READ],
       [Entity.ANNOUNCEMENTS, Action.CREATE], [Entity.ANNOUNCEMENTS, Action.CREATE_SCHOOL_WIDE], [Entity.ANNOUNCEMENTS, Action.READ_STATS],
@@ -185,6 +194,8 @@ export const ROLE_CATALOG: RoleDefinition[] = [
       [Entity.PLANS, Action.READ], [Entity.STAFF_RECORDS, Action.READ], [Entity.STAFF_RECORDS, Action.UPDATE],
       [Entity.PAYROLL, Action.READ], [Entity.PAYROLL, Action.CREATE], [Entity.PAYROLL, Action.DELETE],
       [Entity.EVENTS, Action.READ], [Entity.EVENTS, Action.CREATE], [Entity.EVENTS, Action.UPDATE],
+      // Cobra las cuotas: emite, revisa comprobantes y registra pagos. Los datos de la cuenta los cambia solo la Representante Legal.
+      [Entity.PAYMENTS, Action.READ], [Entity.PAYMENTS, Action.CREATE], [Entity.PAYMENTS, Action.UPDATE],
     ],
   },
   {

@@ -26,6 +26,7 @@ import { AccessPeriod, BillingStatement } from './school/billing';
 import { Channel, ChannelMessage, ChannelRead, ChannelMute } from './school/channels';
 import { PlanAssignment, PlanRequest } from './school/plans';
 import { SchoolContract } from './school/contracts';
+import { PaymentAccount, FeeBatch, FeeCharge, PaymentProof } from './school/payments';
 import { StaffPosition, PayrollReceipt } from './school/staff';
 import { TeacherAbsence } from './school/absences';
 import { SchoolEvent, EventManager, EventPost } from './school/events';
@@ -155,6 +156,12 @@ export const associateModels = () => {
   StaffPosition.belongsTo(Level, { foreignKey: 'levelId', constraints: false });
   PayrollReceipt.belongsTo(User, { foreignKey: 'userId' });
   PayrollReceipt.belongsTo(FileAsset, { foreignKey: 'fileId', constraints: false });
+  // Cobro de cuotas por transferencia
+  FeeCharge.belongsTo(Student, { foreignKey: 'studentId' });
+  Student.hasMany(FeeCharge, { foreignKey: 'studentId' });
+  FeeCharge.belongsTo(FeeBatch, { foreignKey: 'batchId', constraints: false });
+  PaymentProof.belongsTo(User, { foreignKey: 'payerId', as: 'Payer' });
+  PaymentProof.belongsTo(FileAsset, { foreignKey: 'fileId', constraints: false });
 
   // --- Calendario ---
   SchoolEvent.hasMany(EventManager, { foreignKey: 'eventId', as: 'Managers' });
@@ -200,5 +207,5 @@ export {
   Channel, ChannelMessage, ChannelRead, ChannelMute,
   PlanAssignment, PlanRequest, StaffPosition, PayrollReceipt, TeacherAbsence, SchoolEvent, EventManager, EventPost,
   SubjectProgram, ProgramUnit, Quiz, QuizAssignment, QuizAttempt, LiveGame, LivePlayer, LiveAnswer,
-  ConductRecord, SchoolContract,
+  ConductRecord, SchoolContract, PaymentAccount, FeeBatch, FeeCharge, PaymentProof,
 };

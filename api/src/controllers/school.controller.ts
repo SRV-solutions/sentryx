@@ -1,5 +1,5 @@
 /** Controlador de school: la lógica de cada ruta de routes/school.routes.ts. */
-import { Level, Division, School } from '../models';
+import { Level, Division, School, PaymentAccount } from '../models';
 import { asyncHandler, badRequest } from '../lib/http';
 import { userSchools, SchoolSession } from '../services/schoolSession';
 import { roleCatalogForDisplay } from '../services/rbac';
@@ -56,6 +56,8 @@ export const getSession = asyncHandler(async (req, res) => {
       categoryLabel: session.category ? CATEGORY_LABELS[session.category] : null,
       self: session.self,
       hasChannels: await hasChannels(session),
+      /** El colegio cobra cuotas por la plataforma (cargó los datos de su cuenta): las familias ven "Pagos". */
+      paymentsEnabled: (await PaymentAccount.count({ where: { schoolId: session.schoolId } })) > 0,
       /** Plan de la persona: la app muestra o bloquea (con opción de pedir el cambio) las funciones extra. */
       plan: { code: session.plan, name: planDefinition(session.plan).name, storageGb: planDefinition(session.plan).storageGb, features: [...featuresOf(session.plan)] },
       /** Funciones que dependen de la configuración del servidor (la app oculta lo que no está disponible). */

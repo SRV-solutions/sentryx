@@ -110,7 +110,7 @@ export const verifySession = async (force = false) => {
 };
 export const apiSend = <T,>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, json?: unknown) => api<T>(path, { method, json });
 
-export type UploadPurpose = 'MATERIAL' | 'ANNOUNCEMENT' | 'MESSAGE' | 'OTHER' | 'PAYROLL' | 'EVENT' | 'PROGRAM';
+export type UploadPurpose = 'MATERIAL' | 'ANNOUNCEMENT' | 'MESSAGE' | 'OTHER' | 'PAYROLL' | 'EVENT' | 'PROGRAM' | 'PAYMENT';
 export interface UploadedFile { fileId: number; name: string; size: number; mimeType: string }
 
 /**

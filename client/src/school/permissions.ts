@@ -26,6 +26,7 @@ export enum Entity {
   SUBJECT_PROGRAMS = 'subject_programs',
   QUIZZES = 'quizzes',
   CONDUCT = 'conduct',
+  PAYMENTS = 'payments',
 }
 
 export enum Action {

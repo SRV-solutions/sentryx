@@ -542,6 +542,21 @@ const migrations: Array<{
       await addColumnIfMissing(qi, "School", "isDemo", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false });
     },
   },
+  {
+    // Cobro de cuotas por transferencia: cuenta del colegio, emisiones, cuotas y comprobantes de las familias.
+    name: "2026-11-26-payments",
+    up: async () => {
+      for (const model of [M.PaymentAccount, M.FeeBatch, M.FeeCharge, M.PaymentProof]) await (model as unknown as { sync: () => Promise<unknown> }).sync();
+      await index(`DO $$ BEGIN
+        IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'enum_FileAsset_purpose') THEN
+          ALTER TYPE "enum_FileAsset_purpose" ADD VALUE IF NOT EXISTS 'PAYMENT';
+        END IF; END $$`);
+      // Un mismo archivo no puede respaldar dos comprobantes.
+      await index(`CREATE UNIQUE INDEX IF NOT EXISTS "payment_proof_file" ON "PaymentProof" ("fileId")`);
+      // Permisos de cobros (Representante Legal y Administración).
+      await syncRbacCatalog();
+    },
+  },
 ];
 
 const run = async () => {

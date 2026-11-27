@@ -78,6 +78,8 @@ export interface SchoolSession {
   /** Cuenta de estudiante (Secundario): su legajo y división. */
   self: { studentId: number; divisionId: number | null } | null;
   hasChannels: boolean;
+  /** El colegio cargó su cuenta bancaria: las familias ven "Pagos". */
+  paymentsEnabled?: boolean;
   /** Roles de personal que puede otorgar (calculado por el servidor según la jerarquía). */
   /** Códigos del catálogo o de roles personalizados del colegio. */
   grantableRoles: string[];

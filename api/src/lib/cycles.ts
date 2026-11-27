@@ -19,3 +19,6 @@ export const cycleBounds = (cycle: string) => {
   const end = new Date(`${next}-01T00:00:00${env.BILLING_TZ_OFFSET}`);
   return { start, end };
 };
+
+/** Fecha de hoy ('YYYY-MM-DD') en la zona horaria de facturación. */
+export const todayLocal = (d = new Date()) => new Date(d.getTime() + offsetMinutes() * 60_000).toISOString().slice(0, 10);

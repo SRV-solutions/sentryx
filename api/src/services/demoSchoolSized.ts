@@ -48,7 +48,7 @@ const STAFF: Array<[string, string, string, SchoolRole, LevelType | null, string
   ['Silvia', 'Castro', 'rectora', 'RECTOR', 'SECUNDARIO', 'Rectoría · Secundario', 'Conducción de Secundario'],
   ['Andrea', 'Ríos', 'secretaria', 'SECRETARIO', null, 'Secretaría', 'Altas, legajos y comunicados de toda la institución'],
   ['Carla', 'Ortiz', 'preceptora', 'PRECEPTOR', 'SECUNDARIO', 'Preceptoría · Secundario', 'Asistencia, alertas y canales de Secundario'],
-  ['Diego', 'Navarro', 'administracion', 'ADMINISTRACION', null, 'Administración', 'Altas de familias y comunicados (no ve notas)'],
+  ['Diego', 'Navarro', 'administracion', 'ADMINISTRACION', null, 'Administración', 'Altas de familias, comunicados y cobro de cuotas (no ve notas)'],
 ];
 
 /** Materias de cada nivel. `homeroom` = las da la docente del curso; el resto, docentes de la materia. */
@@ -325,6 +325,9 @@ const ADULT_M = ['Pablo', 'Javier', 'Gustavo', 'Martín', 'Sebastián', 'Hernán
 const pick = <T,>(arr: T[], i: number) => arr[i % arr.length];
 const CHUNK = 2000;
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+/** Cuota mensual de ejemplo por nivel (solo para que "Cobrar a estudiantes" tenga números creíbles). */
+const DEMO_FEES: Record<LevelType, number> = { INICIAL: 145000, PRIMARIO: 168000, SECUNDARIO: 189000 };
 
 /** Inserta por tandas y devuelve las filas creadas, en el mismo orden. */
 const bulk = async <T,>(model: { bulkCreate: (rows: never[], opts?: object) => Promise<T[]> }, rows: object[]): Promise<T[]> => {
@@ -513,6 +516,41 @@ export const createSizedDemoSchool = async (o: { name: string; slug: string; pas
     await conduct(1, { kind: 'RECTIFICACION', daysAgo: 13, by: rectora, refId: amonestacion.id, quantity: 2, description: 'Se corrige la cantidad: corresponden 2 amonestaciones, no 3.' });
     await conduct(2, { kind: 'ACTA', daysAgo: 9, by: preceptora, description: 'Acuerdo de convivencia firmado con el estudiante y su familia.', measures: 'Seguimiento semanal de preceptoría.' });
   }
+
+  // --- Cobros: cuenta ficticia y las dos últimas cuotas de cada nivel (ya vencidas, casi todas pagadas). La próxima
+  // queda sin emitir a propósito: es la que sugiere "Emitir cuotas", para mostrarla en vivo.
+  const admin = byAlias.administracion;
+  await M.PaymentAccount.create({
+    schoolId: school.id, holder: o.name.slice(0, 160), cuit: '30000000007', bank: 'Banco de demostración', cbu: '0000000000000000000000', alias: 'COLEGIO.DEMO.SENTRYX',
+    instructions: 'Cuenta de demostración: no transfieras a estos datos.', updatedById: admin.id,
+  });
+  const now = new Date();
+  const nextOffset = now.getDate() > 10 ? 1 : 0;
+  const dueOf = (offset: number) => {
+    const d = new Date(now.getFullYear(), now.getMonth() + offset, 10);
+    return { date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-10`, concept: `Cuota de ${MONTHS[d.getMonth()]} ${d.getFullYear()}` };
+  };
+  const charges: object[] = [];
+  for (const level of plan.levels) {
+    const ids = people.filter((p) => p.level === level).map((p) => students[p.s].id);
+    if (!ids.length) continue;
+    for (const [older, due] of [[true, dueOf(nextOffset - 2)], [false, dueOf(nextOffset - 1)]] as const) {
+      const batch = await M.FeeBatch.create({
+        schoolId: school.id, concept: due.concept, kind: 'CUOTA', amount: DEMO_FEES[level], dueDate: due.date, audience: { type: 'LEVEL', ids: [lv[level]!.id] },
+        charges: ids.length, cancelledAt: null, createdById: admin.id,
+      });
+      const dueTime = new Date(`${due.date}T12:00:00`).getTime();
+      ids.forEach((studentId, i) => {
+        const paid = older ? i % 23 !== 7 : i % 6 !== 3;
+        charges.push({
+          schoolId: school.id, studentId, batchId: batch.id, concept: due.concept, kind: 'CUOTA', amount: DEMO_FEES[level], dueDate: due.date,
+          status: 'PENDING', paidAt: null, paidVia: null, proofId: null, note: null, createdById: admin.id,
+          ...(paid ? { status: 'PAID', paidAt: new Date(Math.min(Date.now(), dueTime + ((i % 12) - 8) * 86_400_000)), paidVia: i % 9 === 4 ? 'CASH' : 'TRANSFER' } : {}),
+        });
+      });
+    }
+  }
+  await bulk(M.FeeCharge as never, charges);
 
   await evaluateAlerts(school.id);
   await reconcileAccess(school.id);
