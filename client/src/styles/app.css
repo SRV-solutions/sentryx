@@ -432,3 +432,13 @@ body { overflow-wrap: break-word; }
 .tour-dots { display: flex; gap: 4px; justify-content: center; margin: 10px 0 8px; }
 .tour-dots span { width: 6px; height: 6px; border-radius: 3px; background: var(--border); transition: width 0.2s ease; }
 .tour-dots span.on { width: 16px; background: var(--primary); }
+
+/* ---------- Documentos imprimibles (constancias): hoja blanca en pantalla y en papel ---------- */
+.doc-paper { background: #fff; color: #111; max-width: 794px; margin: 0 auto; padding: 56px 60px; border-radius: 6px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35); font-size: 15px; line-height: 1.7; }
+.doc-paper .doc-muted { color: #555; }
+.doc-paper h1 { font-size: 22px; letter-spacing: 0.08em; text-align: center; margin: 36px 0 28px; font-weight: 900; }
+.doc-paper p { text-align: justify; margin: 0 0 14px; }
+@media (max-width: 640px) { .doc-paper { padding: 28px 20px; font-size: 14px; } }
+@media print {
+  .doc-paper { box-shadow: none; max-width: none; padding: 0; border-radius: 0; }
+}

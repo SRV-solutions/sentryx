@@ -10,6 +10,17 @@ import {
 import { sequelize } from '../../config/database';
 import { LevelType, LevelSettings, LEVEL_TYPES } from '../../constants/school';
 
+/** Datos que van en los documentos que emite el colegio (constancia de alumno regular). */
+export interface DocumentSettings {
+  /** Ciudad del pie: "se extiende la presente en {city}, a los…". */
+  city?: string | null;
+  /** Quién firma (ej: "Prof. Ana Gómez") y su cargo (ej: "Secretaria"). Sin nombre, queda la línea para firma y sello. */
+  signerName?: string | null;
+  signerRole?: string | null;
+  /** Las familias (y los estudiantes con cuenta) la descargan solos. Por defecto, sí. */
+  familiesCanIssue?: boolean;
+}
+
 export class School extends Model<InferAttributes<School>, InferCreationAttributes<School>> {
   declare id: CreationOptional<number>;
   declare name: string;
@@ -24,6 +35,8 @@ export class School extends Model<InferAttributes<School>, InferCreationAttribut
   declare active: CreationOptional<boolean>;
   /** Colegio de demostración (datos ficticios, creado desde la consola): no se factura. */
   declare isDemo: CreationOptional<boolean>;
+  /** Constancias: quién firma, en qué ciudad y si las familias pueden emitirlas solas. */
+  declare documentSettings: CreationOptional<DocumentSettings | null>;
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
 }
@@ -41,6 +54,7 @@ School.init(
     storageQuotaMb: { type: DataTypes.INTEGER, allowNull: true },
     active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     isDemo: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    documentSettings: { type: DataTypes.JSONB, allowNull: true },
     createdAt: DataTypes.DATE,
     updatedAt: DataTypes.DATE,
   },

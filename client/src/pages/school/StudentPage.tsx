@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Printer, MessageCircle, Phone, Mail, UserPlus, Unlink, ChevronRight, KeySquare } from 'lucide-react';
+import { ArrowLeft, Printer, MessageCircle, Phone, Mail, UserPlus, Unlink, ChevronRight, KeySquare, FileBadge } from 'lucide-react';
 import { apiGet, apiSend } from '../../lib/api';
 import { PersonSheet, ResetPasswordButton } from '../../school/PersonProfile';
 import { CredentialsSheet, type Credential } from '../../school/CredentialsSheet';
@@ -16,6 +16,7 @@ import { PlanFeature, usePlan } from '../../school/plans';
 import { StudentSubjects } from '../../school/StudentSubjects';
 import { ConductPanel } from '../../school/ConductPanel';
 import { StudentEmailCard, LoadEmailForm, emailNeedsAttention } from '../../school/StudentEmailCard';
+import { CertificateSheet } from '../../school/documents';
 
 type Tab = 'materias' | 'boletin' | 'asistencia' | 'convivencia' | 'juegos' | 'datos';
 
@@ -239,6 +240,7 @@ export default function StudentPage() {
   const [profileId, setProfileId] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [unlinking, setUnlinking] = useState<{ id: number; name: string } | null>(null);
+  const [certificate, setCertificate] = useState(false);
   const unlink = useMutation({
     mutationFn: (linkId: number) => apiSend('DELETE', `/school/guardians/${linkId}`),
     onSuccess: () => (qc.invalidateQueries({ queryKey: ['student', id] }), setUnlinking(null), toast('Familiar desvinculado')),
@@ -288,9 +290,14 @@ export default function StudentPage() {
             <h1 className="h1">{isSelf ? 'Mi perfil' : `${s.firstName} ${s.lastName}`} {s.active === false && <Badge tone="danger">Dado/a de baja</Badge>}</h1>
             <div className="small muted">{isSelf ? `${s.firstName} ${s.lastName} · ` : ''}{division ? `${division.name} · ${division.Level?.name}` : 'Sin inscripción en el ciclo actual'}</div>
           </div>
+          {/* Constancia de alumno regular: la familia, el propio estudiante o quien administra alumnos (si está inscripto este ciclo). */}
+          {division && s.active !== false && (isGuardian || manage) && (
+            <button className="btn btn-sm btn-ghost no-print" onClick={() => setCertificate(true)} title="Constancia de alumno regular"><FileBadge size={16} /> <span className="hide-mobile">Constancia</span></button>
+          )}
           <Link to={isSelf ? '/comunicados/nuevo' : `/comunicados/nuevo?alumno=${id}`} className="btn btn-sm btn-ghost no-print"><MessageCircle size={16} /> <span className="hide-mobile">Escribir</span></Link>
         </div>
       )}
+      {certificate && s && <CertificateSheet studentId={id} studentName={`${s.firstName} ${s.lastName}`} onClose={() => setCertificate(false)} />}
 
       {s && manage && <div className="no-print"><StudentLifecycleCard student={s} divisionId={division?.id} /></div>}
       {/* Sin email (o la escuela le pidió al estudiante cambiarlo): arriba de todo, para cargarlo acá mismo. Si no, va en "Datos". */}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Megaphone, MessageCircle, BellRing, ClipboardCheck, BookOpenCheck, ChevronRight, BellPlus, CheckCircle2, Hash, FileText, School, CalendarClock, MailWarning } from 'lucide-react';
+import { Megaphone, MessageCircle, BellRing, ClipboardCheck, BookOpenCheck, ChevronRight, BellPlus, CheckCircle2, Hash, FileText, School, CalendarClock, MailWarning, FileSignature } from 'lucide-react';
 import type { AgendaItem } from './ClassroomPage';
 import { apiGet } from '../../lib/api';
 import { useSchool } from '../../school/SchoolContext';
@@ -130,6 +130,17 @@ export default function HomePage() {
               <div className="grow">
                 <b>{d.pendingAck === 1 ? 'Tenés 1 comunicado' : `Tenés ${d.pendingAck} comunicados`} para confirmar</b>
                 <div className="small">La escuela necesita que confirmes que lo leíste.</div>
+              </div>
+              <ChevronRight size={18} />
+            </Link>
+          )}
+
+          {!!session?.consents?.pending && (
+            <Link to="/conformidades" className="alert alert-warn card-link">
+              <FileSignature size={20} />
+              <div className="grow">
+                <b>{session.consents.pending === 1 ? 'Tenés 1 conformidad' : `Tenés ${session.consents.pending} conformidades`} para responder</b>
+                <div className="small">La escuela te pide que aceptes o autorices algo. Se hace en un toque.</div>
               </div>
               <ChevronRight size={18} />
             </Link>

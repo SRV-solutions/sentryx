@@ -1,6 +1,6 @@
 import {
   Home, Megaphone, UserRound, ClipboardCheck, BookOpenCheck, BellRing, GraduationCap,
-  HandCoins, Wallet, Settings, Baby, School, FolderOpen, Contact, Hash, Receipt, Building2, LifeBuoy, ShieldCheck, CalendarDays, BookOpen, Gamepad2, IdCard, Briefcase, Gem, BarChart3, CircleHelp,
+  HandCoins, Wallet, FileSignature, Settings, Baby, School, FolderOpen, Contact, Hash, Receipt, Building2, LifeBuoy, ShieldCheck, CalendarDays, BookOpen, Gamepad2, IdCard, Briefcase, Gem, BarChart3, CircleHelp,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { SchoolSession } from '../school/types';
@@ -31,7 +31,7 @@ export const NAV_GROUPS: Array<{ key: NavGroup; label: string }> = [
   { key: 'plataforma', label: 'Plataforma Sentryx' },
 ];
 const GROUP_BY_PATH: Record<string, NavGroup> = {
-  '/asistencia': 'dia', '/comunicados': 'dia', '/canales': 'dia', '/alertas': 'dia', '/calendario': 'dia',
+  '/asistencia': 'dia', '/comunicados': 'dia', '/conformidades': 'dia', '/canales': 'dia', '/alertas': 'dia', '/calendario': 'dia',
   '/aulas': 'aula', '/materias': 'aula', '/programas': 'aula', '/juegos': 'aula', '/archivos': 'aula',
   '/familia': 'personas', '/pagos': 'personas', '/alumnos': 'personas', '/personas': 'personas', '/personal': 'personas', '/mi-legajo': 'personas',
   '/estadisticas': 'gestion', '/cobros': 'gestion', '/admin': 'gestion', '/planes': 'gestion', '/facturacion': 'gestion',
@@ -68,6 +68,8 @@ export const buildNav = (opts: {
     if (session.hasChannels) items.push({ to: '/canales', label: 'Canales', icon: Hash, badge: 'channels', section: 'school' });
     // Después de Comunicados: en el celular, la barra inferior de las familias sigue mostrando Comunicados (con su aviso de no leídos).
     if (session.isGuardian && session.paymentsEnabled) items.push({ to: '/pagos', label: 'Pagos', icon: Wallet, section: 'school' });
+    // Conformidades: quien las pide o las sigue (personal) y las familias que tienen alguna.
+    if ((session.isStaff && can(Entity.CONSENTS, Action.READ)) || (session.isGuardian && session.consents?.total)) items.push({ to: '/conformidades', label: 'Conformidades', icon: FileSignature, section: 'school' });
     if (can(Entity.ALERTS, Action.READ)) items.push({ to: '/alertas', label: 'Alertas', icon: BellRing, section: 'school' });
     if (session.isStaff && can(Entity.ATTENDANCE, Action.READ) && can(Entity.GRADES, Action.READ)) items.push({ to: '/estadisticas', label: 'Estadísticas', icon: BarChart3, section: 'school' });
     if (can(Entity.USERS, Action.READ)) items.push({ to: '/alumnos', label: 'Alumnos', icon: GraduationCap, section: 'school' });

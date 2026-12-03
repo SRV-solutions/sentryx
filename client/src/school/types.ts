@@ -80,6 +80,8 @@ export interface SchoolSession {
   hasChannels: boolean;
   /** El colegio cargó su cuenta bancaria: las familias ven "Pagos". */
   paymentsEnabled?: boolean;
+  /** Familias: conformidades de sus hijos (sin ninguna, no se muestra la sección). */
+  consents?: { total: number; pending: number };
   /** Roles de personal que puede otorgar (calculado por el servidor según la jerarquía). */
   /** Códigos del catálogo o de roles personalizados del colegio. */
   grantableRoles: string[];

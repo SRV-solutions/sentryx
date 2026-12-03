@@ -5,7 +5,28 @@ import { Copy, ImagePlus } from 'lucide-react';
 import { apiGet, apiSend, uploadFile } from '../../../lib/api';
 import { Card, ErrorBox, Field, Skeleton, useToast, Avatar } from '../../../ui';
 
-interface SchoolSettings { id: number; name: string; slug: string; cue: string | null; address: string | null; phone: string | null; email: string | null; logoUrl: string | null }
+interface DocumentSettings { city?: string | null; signerName?: string | null; signerRole?: string | null; familiesCanIssue?: boolean }
+interface SchoolSettings { id: number; name: string; slug: string; cue: string | null; address: string | null; phone: string | null; email: string | null; logoUrl: string | null; documentSettings?: DocumentSettings | null }
+
+/** Constancia de alumno regular: ciudad del pie, quién firma y si las familias la descargan solas. */
+const DocumentsCard = ({ current, saving, onSave }: { current: DocumentSettings; saving: boolean; onSave: (d: DocumentSettings) => void }) => {
+  const [d, setD] = useState<DocumentSettings | null>(null);
+  const v = d ?? current;
+  const set = (patch: DocumentSettings) => setD({ ...v, ...patch });
+  return (
+    <form className="card card-pad stack" onSubmit={(e) => (e.preventDefault(), onSave({ city: v.city || null, signerName: v.signerName || null, signerRole: v.signerRole || null, familiesCanIssue: v.familiesCanIssue !== false }), setD(null))}>
+      <h2 className="h3">Constancia de alumno regular</h2>
+      <p className="xs muted" style={{ margin: 0 }}>Cada constancia lleva un código y un QR para que quien la recibe compruebe que es auténtica. Si no cargás quién firma, queda la línea para firma y sello.</p>
+      <div className="grid grid-2">
+        <Field label="Ciudad" hint="Va en el pie: «se extiende la presente en…»."><input className="input" maxLength={80} placeholder="Ciudad Autónoma de Buenos Aires" value={v.city ?? ''} onChange={(e) => set({ city: e.target.value })} /></Field>
+        <Field label="Quién firma (opcional)"><input className="input" maxLength={120} placeholder="Prof. Ana Gómez" value={v.signerName ?? ''} onChange={(e) => set({ signerName: e.target.value })} /></Field>
+        <Field label="Cargo"><input className="input" maxLength={80} placeholder="Secretaria" value={v.signerRole ?? ''} onChange={(e) => set({ signerRole: e.target.value })} /></Field>
+      </div>
+      <label className="check"><input type="checkbox" checked={v.familiesCanIssue !== false} onChange={(e) => set({ familiesCanIssue: e.target.checked })} /> <span>Las familias y los estudiantes la descargan solos desde la ficha del alumno</span></label>
+      <button className="btn btn-block" disabled={!d || saving}>Guardar</button>
+    </form>
+  );
+};
 
 export const InstitutionTab = () => {
   const qc = useQueryClient();
@@ -98,6 +119,8 @@ export const InstitutionTab = () => {
         {field('address', 'Dirección')}
         <button className="btn btn-block" disabled={!form || save.isPending}>Guardar</button>
       </form>
+
+      <DocumentsCard current={q.data?.documentSettings ?? {}} saving={save.isPending} onSave={(documentSettings) => save.mutate({ documentSettings })} />
     </div>
   );
 };

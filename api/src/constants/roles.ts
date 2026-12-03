@@ -119,6 +119,8 @@ const ALL_SCHOOL_PERMISSIONS: PermissionPair[] = [
   [Entity.PAYMENTS, Action.CREATE],
   [Entity.PAYMENTS, Action.UPDATE],
   [Entity.PAYMENTS, Action.MANAGE],
+  [Entity.CONSENTS, Action.READ],
+  [Entity.CONSENTS, Action.CREATE],
 ];
 
 /** Lo que solo decide la Representante Legal: planes (lo que se cobra), sueldos y cobros a las familias. */
@@ -182,6 +184,7 @@ export const ROLE_CATALOG: RoleDefinition[] = [
       [Entity.PLANS, Action.READ], [Entity.STAFF_RECORDS, Action.READ], [Entity.STAFF_RECORDS, Action.UPDATE],
       [Entity.EVENTS, Action.READ], [Entity.EVENTS, Action.CREATE], [Entity.EVENTS, Action.UPDATE], [Entity.EVENTS, Action.DELETE],
       [Entity.SUBJECT_PROGRAMS, Action.READ],
+      [Entity.CONSENTS, Action.READ], [Entity.CONSENTS, Action.CREATE],
     ],
   },
   {
@@ -196,6 +199,8 @@ export const ROLE_CATALOG: RoleDefinition[] = [
       [Entity.EVENTS, Action.READ], [Entity.EVENTS, Action.CREATE], [Entity.EVENTS, Action.UPDATE],
       // Cobra las cuotas: emite, revisa comprobantes y registra pagos. Los datos de la cuenta los cambia solo la Representante Legal.
       [Entity.PAYMENTS, Action.READ], [Entity.PAYMENTS, Action.CREATE], [Entity.PAYMENTS, Action.UPDATE],
+      // Conformidades administrativas (reglamento de pagos, contrato educativo).
+      [Entity.CONSENTS, Action.READ], [Entity.CONSENTS, Action.CREATE],
     ],
   },
   {
@@ -207,7 +212,7 @@ export const ROLE_CATALOG: RoleDefinition[] = [
       [Entity.CLASSROOM_POSTS, Action.CREATE], [Entity.CLASSROOM_POSTS, Action.UPDATE],
       [Entity.GRADES, Action.READ], [Entity.ATTENDANCE, Action.READ], [Entity.ATTENDANCE, Action.UPDATE],
       [Entity.ALERTS, Action.READ], [Entity.ALERTS, Action.UPDATE], [Entity.CONDUCT, Action.READ], [Entity.CONDUCT, Action.CREATE],
-      [Entity.EVENTS, Action.READ], [Entity.QUIZZES, Action.CREATE],
+      [Entity.EVENTS, Action.READ], [Entity.QUIZZES, Action.CREATE], [Entity.CONSENTS, Action.READ],
     ],
   },
   {
@@ -219,7 +224,7 @@ export const ROLE_CATALOG: RoleDefinition[] = [
       [Entity.CLASSROOM_POSTS, Action.CREATE], [Entity.CLASSROOM_POSTS, Action.UPDATE],
       [Entity.GRADES, Action.READ], [Entity.ATTENDANCE, Action.READ], [Entity.ATTENDANCE, Action.UPDATE],
       [Entity.ALERTS, Action.READ], [Entity.ALERTS, Action.UPDATE], [Entity.CONDUCT, Action.READ], [Entity.CONDUCT, Action.CREATE],
-      [Entity.EVENTS, Action.READ], [Entity.QUIZZES, Action.CREATE],
+      [Entity.EVENTS, Action.READ], [Entity.QUIZZES, Action.CREATE], [Entity.CONSENTS, Action.READ],
     ],
   },
   {

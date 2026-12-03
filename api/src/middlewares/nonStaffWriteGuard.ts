@@ -22,6 +22,8 @@ export const NON_STAFF_WRITE_ALLOWLIST: Array<{ method: string; path: RegExp; wh
   { method: 'POST', path: /^\/quiz-assignments\/\d+\/attempt$/, why: 'Responder un juego asignado a su curso (estudiantes)' },
   { method: 'POST', path: /^\/plans\/requests$/, why: 'Pedir un cambio de plan (lo aprueba la Representante Legal)' },
   { method: 'POST', path: /^\/payments\/proofs$/, why: 'Informar el pago de cuotas de sus hijos con el comprobante de la transferencia' },
+  { method: 'POST', path: /^\/certificates$/, why: 'Descargar la constancia de alumno regular de sus hijos (o la propia)' },
+  { method: 'POST', path: /^\/consents\/\d+\/respond$/, why: 'Aceptar o responder una conformidad por su hijo/a' },
 ];
 
 export const isAllowedForNonStaff = (method: string, path: string) =>

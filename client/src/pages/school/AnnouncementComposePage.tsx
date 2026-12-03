@@ -84,7 +84,7 @@ const useResolveNames = (items: Picked[], set: Dispatch<SetStateAction<Picked[]>
 };
 
 /** Adjuntos: subir del dispositivo o (personal) elegir de "Mis archivos". */
-const Attachments = ({ files, setFiles, max, purpose, library }: { files: UploadedFile[]; setFiles: Dispatch<SetStateAction<UploadedFile[]>>; max: number; purpose: UploadPurpose; library?: boolean }) => {
+export const Attachments = ({ files, setFiles, max, purpose, library }: { files: UploadedFile[]; setFiles: Dispatch<SetStateAction<UploadedFile[]>>; max: number; purpose: UploadPurpose; library?: boolean }) => {
   const { session } = useSchool();
   const toast = useToast();
   const [uploading, setUploading] = useState(false);

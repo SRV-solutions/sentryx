@@ -36,6 +36,7 @@ export enum Entity {
   QUIZZES = 'quizzes', // juegos de preguntas
   CONDUCT = 'conduct', // convivencia: historial de cada alumno (no se edita ni se borra)
   PAYMENTS = 'payments', // cuotas de las familias: emisión, comprobantes de transferencia y cuenta del colegio
+  CONSENTS = 'consents', // conformidades y autorizaciones que firman las familias
   // --- Plataforma (equipo Sentryx) ---
   SCHOOLS = 'schools', // alta, edición y suspensión de colegios
   PLATFORM_BILLING = 'platform_billing',
@@ -123,6 +124,8 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   { entity: Entity.PAYMENTS, action: Action.CREATE, group: 'Cobros', description: 'Emitir y anular cuotas' },
   { entity: Entity.PAYMENTS, action: Action.UPDATE, group: 'Cobros', description: 'Aprobar o rechazar comprobantes y registrar pagos' },
   { entity: Entity.PAYMENTS, action: Action.MANAGE, group: 'Cobros', description: 'Cambiar los datos de la cuenta bancaria del colegio' },
+  { entity: Entity.CONSENTS, action: Action.READ, group: 'Conformidades', description: 'Ver quién firmó cada conformidad o autorización' },
+  { entity: Entity.CONSENTS, action: Action.CREATE, group: 'Conformidades', description: 'Pedir conformidades a las familias, recordarlas y cerrarlas' },
   { entity: Entity.ALERTS, action: Action.READ, group: 'Alertas', description: 'Ver el panel de alertas' },
   { entity: Entity.ALERTS, action: Action.UPDATE, group: 'Alertas', description: 'Atender y resolver alertas' },
   { entity: Entity.ALERT_RULES, action: Action.UPDATE, group: 'Alertas', description: 'Configurar reglas de alerta (normativa)' },

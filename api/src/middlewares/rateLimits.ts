@@ -81,6 +81,16 @@ export const studentEmailLimiter = rateLimit({
   message: tooMany('Probaste muchos emails seguidos. Esperá unos minutos y volvé a intentar.'),
 });
 
+/** Verificación pública de constancias: 30 códigos inexistentes por IP cada 15 minutos (los válidos no cuentan). */
+export const certificateVerifyLimiter = rateLimit({
+  ...common,
+  windowMs: 15 * MINUTE,
+  limit: 30,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `verify:${clientIp(req)}`,
+  message: tooMany('Probaste muchos códigos seguidos. Esperá unos minutos y volvé a intentar.'),
+});
+
 /** Mensajes y publicaciones: frena spam en chats y canales. */
 export const messageLimiter = rateLimit({
   ...common,

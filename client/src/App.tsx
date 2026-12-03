@@ -19,6 +19,10 @@ const FamilyPage = lazy(() => import('./pages/school/FamilyPage'));
 const StudentPage = lazy(() => import('./pages/school/StudentPage'));
 const CollectionsPage = lazy(() => import('./pages/school/CollectionsPage'));
 const PaymentsPage = lazy(() => import('./pages/school/PaymentsPage'));
+const ConsentsPage = lazy(() => import('./pages/school/ConsentsPage'));
+const ConsentDetailPage = lazy(() => import('./pages/school/ConsentDetailPage'));
+const CertificatePrintPage = lazy(() => import('./pages/school/CertificatePrintPage'));
+const VerifyCertificatePage = lazy(() => import('./pages/VerifyCertificatePage'));
 const StudentsPage = lazy(() => import('./pages/school/StudentsPage'));
 const SubjectsPage = lazy(() => import('./pages/school/SubjectsPage'));
 const GradeSheetPage = lazy(() => import('./pages/school/GradeSheetPage'));
@@ -138,6 +142,9 @@ export default function App() {
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         {/* Juego en vivo: los alumnos entran con PIN, sin cuenta. */}
         <Route path="/jugar" element={<PlayPage />} />
+        {/* Verificación pública de constancias (QR impreso en la constancia). */}
+        <Route path="/verificar" element={<VerifyCertificatePage />} />
+        <Route path="/verificar/:code" element={<VerifyCertificatePage />} />
         <Route path="/cambiar-clave" element={user ? <ForcePasswordChange /> : <Navigate to="/login" replace />} />
 
         <Route element={<RequireAuth />}>
@@ -172,6 +179,9 @@ export default function App() {
             <Route path="/personas" element={<Need perm={[Entity.USERS, Action.READ]}><PeoplePage /></Need>} />
             <Route path="/cobros" element={<CollectionsPage />} />
             <Route path="/pagos" element={<PaymentsPage />} />
+            <Route path="/conformidades" element={<ConsentsPage />} />
+            <Route path="/conformidades/:id" element={<Need perm={[Entity.CONSENTS, Action.READ]}><ConsentDetailPage /></Need>} />
+            <Route path="/constancia/:code" element={<CertificatePrintPage />} />
             <Route path="/personas/:id" element={<PersonPage />} />
             <Route path="/perfil/me" element={<ProfilePage />} />
             <Route path="/canales" element={<ChannelsPage />} />

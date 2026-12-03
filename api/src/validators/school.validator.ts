@@ -11,5 +11,13 @@ export const updateSettings = {
       email: z.string().email().max(120).nullish(),
       
       logoFileId: z.number().int().nullish(),
+      documentSettings: z
+        .object({
+          city: z.string().trim().max(80).nullish(),
+          signerName: z.string().trim().max(120).nullish(),
+          signerRole: z.string().trim().max(80).nullish(),
+          familiesCanIssue: z.boolean().default(true),
+        })
+        .optional(),
     }),
   };

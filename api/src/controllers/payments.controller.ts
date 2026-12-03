@@ -8,7 +8,7 @@
  */
 import { Op, QueryTypes } from 'sequelize';
 import { z } from 'zod';
-import { FeeBatch, FeeCharge, FileAsset, PaymentAccount, PaymentProof, StudentGuardian, Student, User, UserRole, Level, Division, sequelize } from '../models';
+import { FeeBatch, FeeCharge, FileAsset, PaymentAccount, PaymentProof, StudentGuardian, Student, User, UserRole, sequelize } from '../models';
 import { asyncHandler, badRequest, conflict, forbidden, notFound } from '../lib/http';
 import { audit } from '../services/audit';
 import { notify } from '../services/notifications';
@@ -21,6 +21,7 @@ import { RoleCode } from '../constants/roles';
 import { todayLocal, cycleOf, cycleBounds } from '../lib/cycles';
 import type { FeeAudience, FeeKind } from '../models/school/payments';
 import * as V from '../validators/payments.validator';
+import { audienceStudents, audienceLabel } from '../services/studentAudience';
 
 const ars = (n: number) => n.toLocaleString('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2 }).replace(/,00$/, '');
 const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -220,30 +221,6 @@ export const cancelCharge = asyncHandler(async (req, res) => {
 // ======================= Emisiones =======================
 
 /** Alumnos activos del ciclo actual a los que llega la emisión (dentro del alcance de quien emite). */
-const audienceStudents = async (session: SchoolSession, audience: FeeAudience) => {
-  if (!session.academicYearId) throw badRequest('No hay un ciclo lectivo vigente.');
-  const filter =
-    audience.type === 'LEVEL' ? `AND d."levelId" IN (:ids)` : audience.type === 'DIVISION' ? `AND d.id IN (:ids)` : '';
-  const rows = await query<{ studentId: number; divisionId: number }>(
-    `SELECT s.id AS "studentId", d.id AS "divisionId" FROM "Enrollment" e
-       JOIN "Student" s ON s.id = e."studentId" AND s.active AND s."schoolId" = :sid
-       JOIN "Division" d ON d.id = e."divisionId" AND d."schoolId" = :sid
-      WHERE e."academicYearId" = :yid AND e.status = 'ACTIVE' ${filter}
-        ${session.scope.all ? '' : 'AND d.id IN (:scopeDivs)'}`,
-    { sid: session.schoolId, ids: audience.ids.length ? audience.ids : [0], ...scopeParams(session) }
-  );
-  return rows;
-};
-
-const audienceLabel = async (schoolId: number, audience: FeeAudience) => {
-  if (audience.type === 'SCHOOL') return 'Todo el colegio';
-  const names =
-    audience.type === 'LEVEL'
-      ? (await Level.findAll({ where: { schoolId, id: audience.ids }, attributes: ['name'], order: [['id', 'ASC']] })).map((l) => l.name)
-      : (await Division.findAll({ where: { schoolId, id: audience.ids }, attributes: ['name'], order: [['gradeYear', 'ASC'], ['name', 'ASC']] })).map((d) => d.name);
-  return names.length > 4 ? `${names.slice(0, 4).join(', ')} y ${names.length - 4} más` : names.join(', ');
-};
-
 // POST /payments/batches/preview
 export const previewBatch = asyncHandler(async (req, res) => {
   const session = req.schoolSession!;

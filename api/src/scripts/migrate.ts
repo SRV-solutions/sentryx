@@ -557,6 +557,15 @@ const migrations: Array<{
       await syncRbacCatalog();
     },
   },
+  {
+    // Constancia de alumno regular (con código de verificación) y conformidades que firman las familias.
+    name: "2026-12-01-certificates-consents",
+    up: async (qi) => {
+      await addColumnIfMissing(qi, "School", "documentSettings", { type: DataTypes.JSONB, allowNull: true });
+      for (const model of [M.EnrollmentCertificate, M.ConsentForm, M.ConsentResponse]) await (model as unknown as { sync: () => Promise<unknown> }).sync();
+      await syncRbacCatalog();
+    },
+  },
 ];
 
 const run = async () => {
