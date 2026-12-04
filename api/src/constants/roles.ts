@@ -92,6 +92,7 @@ const ALL_SCHOOL_PERMISSIONS: PermissionPair[] = [
   [Entity.GRADING_PERIODS, Action.CLOSE],
   [Entity.GRADING_PERIODS, Action.UPDATE],
   [Entity.REPORT_CARDS, Action.PUBLISH],
+  [Entity.REPORT_CARDS, Action.UPDATE],
   [Entity.ATTENDANCE, Action.READ],
   [Entity.ATTENDANCE, Action.UPDATE],
   [Entity.ALERTS, Action.READ],
@@ -181,6 +182,8 @@ export const ROLE_CATALOG: RoleDefinition[] = [
       [Entity.MESSAGES, Action.MANAGE], [Entity.CHANNELS, Action.MODERATE],
       // Lee notas pero NO publica boletines: eso lo decide la conducción (Dirección, Rectoría, Vicedirección).
       [Entity.GRADES, Action.READ], [Entity.ATTENDANCE, Action.READ], [Entity.ALERTS, Action.READ], [Entity.CONDUCT, Action.READ],
+      // Arma el diseño del boletín y lo imprime; cargar notas y publicarlo sigue siendo de docentes y conducción.
+      [Entity.REPORT_CARDS, Action.UPDATE],
       [Entity.PLANS, Action.READ], [Entity.STAFF_RECORDS, Action.READ], [Entity.STAFF_RECORDS, Action.UPDATE],
       [Entity.EVENTS, Action.READ], [Entity.EVENTS, Action.CREATE], [Entity.EVENTS, Action.UPDATE], [Entity.EVENTS, Action.DELETE],
       [Entity.SUBJECT_PROGRAMS, Action.READ],

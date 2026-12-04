@@ -76,7 +76,7 @@ export const buildNav = (opts: {
     if (can(Entity.USERS, Action.READ)) items.push({ to: '/personas', label: 'Personas', icon: Contact, section: 'school' });
     if (can(Entity.PAYMENTS, Action.READ)) items.push({ to: '/cobros', label: 'Cobrar a estudiantes', icon: HandCoins, section: 'school' });
     if (session.isStaff && (session.teaching.length || can(Entity.ANNOUNCEMENTS, Action.CREATE))) items.push({ to: '/archivos', label: 'Archivos', icon: FolderOpen, section: 'school' });
-    if (can(Entity.SCHOOL, Action.UPDATE) || can(Entity.USERS, Action.UPDATE)) items.push({ to: '/admin', label: 'Administración', icon: Settings, section: 'school' });
+    if (can(Entity.SCHOOL, Action.UPDATE) || can(Entity.USERS, Action.UPDATE) || can(Entity.REPORT_CARDS, Action.UPDATE)) items.push({ to: '/admin', label: 'Administración', icon: Settings, section: 'school' });
     // Funciones por plan (si el plan no las incluye, la pantalla ofrece pedirlo).
     if (session.isStaff || has(PlanFeature.EVENTS)) items.push({ to: '/calendario', label: 'Calendario', icon: CalendarDays, section: 'school' });
     if (can(Entity.SUBJECT_PROGRAMS, Action.CREATE) || can(Entity.SUBJECT_PROGRAMS, Action.READ) || (!session.isStaff && has(PlanFeature.SUBJECT_PROGRAMS))) items.push({ to: '/programas', label: 'Programas', icon: BookOpen, section: 'school' });

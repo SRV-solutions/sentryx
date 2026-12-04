@@ -28,6 +28,7 @@ import { PlanAssignment, PlanRequest } from './school/plans';
 import { SchoolContract } from './school/contracts';
 import { PaymentAccount, FeeBatch, FeeCharge, PaymentProof } from './school/payments';
 import { EnrollmentCertificate, ConsentForm, ConsentResponse } from './school/documents';
+import { ReportCardTemplate, ReportIndicator, IndicatorGrade, StudentReportData } from './school/reportCards';
 import { StaffPosition, PayrollReceipt } from './school/staff';
 import { TeacherAbsence } from './school/absences';
 import { SchoolEvent, EventManager, EventPost } from './school/events';
@@ -167,6 +168,8 @@ export const associateModels = () => {
   ConsentForm.hasMany(ConsentResponse, { foreignKey: 'formId' });
   ConsentResponse.belongsTo(ConsentForm, { foreignKey: 'formId' });
   ConsentResponse.belongsTo(Student, { foreignKey: 'studentId' });
+  // Boletín configurable: criterios por área y sus valoraciones
+  IndicatorGrade.belongsTo(ReportIndicator, { foreignKey: 'indicatorId', constraints: false });
 
   // --- Calendario ---
   SchoolEvent.hasMany(EventManager, { foreignKey: 'eventId', as: 'Managers' });
@@ -213,4 +216,5 @@ export {
   PlanAssignment, PlanRequest, StaffPosition, PayrollReceipt, TeacherAbsence, SchoolEvent, EventManager, EventPost,
   SubjectProgram, ProgramUnit, Quiz, QuizAssignment, QuizAttempt, LiveGame, LivePlayer, LiveAnswer,
   ConductRecord, SchoolContract, PaymentAccount, FeeBatch, FeeCharge, PaymentProof, EnrollmentCertificate, ConsentForm, ConsentResponse,
+  ReportCardTemplate, ReportIndicator, IndicatorGrade, StudentReportData,
 };

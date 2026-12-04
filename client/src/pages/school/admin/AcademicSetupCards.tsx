@@ -8,6 +8,11 @@ import { Card, Field, Sheet, useToast, Badge } from '../../../ui';
 import type { Structure, Division } from '../../../school/types';
 
 type Scheme = 'TRIMESTRAL' | 'BIMESTRAL';
+
+/** Jurisdicciones con 7 años de Primaria y 5 de Secundaria; el resto tiene 6 y 6. La técnica suma un año. */
+const SEVEN_FIVE = ['Ciudad de Buenos Aires', 'Chaco', 'Jujuy', 'La Rioja', 'Mendoza', 'Misiones', 'Neuquén', 'Río Negro', 'Salta', 'Santa Cruz', 'Santa Fe', 'Santiago del Estero'];
+const SIX_SIX = ['Buenos Aires', 'Catamarca', 'Chubut', 'Córdoba', 'Corrientes', 'Entre Ríos', 'Formosa', 'La Pampa', 'San Juan', 'San Luis', 'Tierra del Fuego', 'Tucumán'];
+const JURISDICTIONS = [...SEVEN_FIVE, ...SIX_SIX].sort((a, b) => a.localeCompare(b, 'es'));
 interface Range { startDate: string; endDate: string }
 
 /** Para colegios nuevos: crea de una vez salas, grados y años (y materias habituales). */
@@ -15,7 +20,17 @@ export const DefaultStructureCard = ({ structure }: { structure: Structure }) =>
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);
-  const [options, setOptions] = useState({ primaryYears: 6 as 6 | 7, secondaryYears: 6 as 5 | 6, sections: 'A', shift: 'Mañana', createSubjects: true });
+  const [options, setOptions] = useState({ primaryYears: 6 as 6 | 7, secondaryYears: 6 as 5 | 6 | 7, initialRooms: [3, 4, 5], sections: 'A', shift: 'Mañana', createSubjects: true });
+  const [jurisdiction, setJurisdiction] = useState('');
+  const [technical, setTechnical] = useState(false);
+  /** La jurisdicción define cuántos años tiene cada nivel; la técnica suma un año de Secundaria. */
+  const applyJurisdiction = (name: string, tech: boolean) => {
+    setJurisdiction(name);
+    setTechnical(tech);
+    const seven = SEVEN_FIVE.includes(name);
+    if (name) setOptions((o) => ({ ...o, primaryYears: seven ? 7 : 6, secondaryYears: ((seven ? 5 : 6) + (tech ? 1 : 0)) as 5 | 6 | 7 }));
+  };
+  const hasInitial = structure.levels.some((l) => l.type === 'INICIAL');
   const hasSecondary = structure.levels.some((l) => l.type === 'SECUNDARIO');
   const hasPrimary = structure.levels.some((l) => l.type === 'PRIMARIO');
   const create = useMutation({
@@ -47,7 +62,21 @@ export const DefaultStructureCard = ({ structure }: { structure: Structure }) =>
       </Card>
       <Sheet open={open} onClose={() => setOpen(false)} title="Estructura por defecto">
         <form className="stack" onSubmit={(e: FormEvent) => (e.preventDefault(), create.mutate())}>
-          <p className="small muted">Inicial: Sala de 3, 4 y 5. Después podés renombrar, borrar o agregar cursos a mano.</p>
+          <p className="small muted">Elegí la jurisdicción y se acomodan los años de cada nivel; igual podés cambiarlos. Después podés renombrar, borrar o agregar cursos a mano.</p>
+          <Field label="Jurisdicción" hint="Ciudad de Buenos Aires: 7 grados y 5 años. Provincia de Buenos Aires: 6 y 6.">
+            <select className="select" value={jurisdiction} onChange={(e) => applyJurisdiction(e.target.value, technical)}>
+              <option value="">Elegir a mano</option>
+              {JURISDICTIONS.map((j) => <option key={j} value={j}>{j}</option>)}
+            </select>
+          </Field>
+          {hasSecondary && <label className="row small"><input type="checkbox" checked={technical} onChange={(e) => (jurisdiction ? applyJurisdiction(jurisdiction, e.target.checked) : (setTechnical(e.target.checked), setOptions((o) => ({ ...o, secondaryYears: Math.min(7, Math.max(5, o.secondaryYears + (e.target.checked ? 1 : -1))) as 5 | 6 | 7 }))))} /> Secundaria técnica (un año más)</label>}
+          {hasInitial && (
+            <Field label="Salas de Inicial">
+              <div className="chips">
+                {[2, 3, 4, 5].map((n) => <button type="button" key={n} className={`chip ${options.initialRooms.includes(n) ? 'active' : ''}`} onClick={() => setOptions({ ...options, initialRooms: options.initialRooms.includes(n) ? options.initialRooms.filter((x) => x !== n) : [...options.initialRooms, n].sort() })}>Sala de {n}</button>)}
+              </div>
+            </Field>
+          )}
           {hasPrimary && (
             <Field label="Años de Primaria">
               <div className="chips">
@@ -58,7 +87,7 @@ export const DefaultStructureCard = ({ structure }: { structure: Structure }) =>
           {hasSecondary && (
             <Field label="Años de Secundaria">
               <div className="chips">
-                {[5, 6].map((n) => <button type="button" key={n} className={`chip ${options.secondaryYears === n ? 'active' : ''}`} onClick={() => setOptions({ ...options, secondaryYears: n as 5 | 6 })}>{n} años</button>)}
+                {[5, 6, 7].map((n) => <button type="button" key={n} className={`chip ${options.secondaryYears === n ? 'active' : ''}`} onClick={() => setOptions({ ...options, secondaryYears: n as 5 | 6 | 7 })}>{n} años</button>)}
               </div>
             </Field>
           )}
@@ -71,7 +100,7 @@ export const DefaultStructureCard = ({ structure }: { structure: Structure }) =>
             </select>
           </Field>
           <label className="row small"><input type="checkbox" checked={options.createSubjects} onChange={(e) => setOptions({ ...options, createSubjects: e.target.checked })} /> Crear también las materias habituales de cada nivel</label>
-          <button className="btn btn-accent btn-block" disabled={create.isPending}>{create.isPending ? 'Creando…' : 'Crear'}</button>
+          <button className="btn btn-accent btn-block" disabled={create.isPending || (hasInitial && !options.initialRooms.length)}>{create.isPending ? 'Creando…' : 'Crear'}</button>
         </form>
       </Sheet>
     </>

@@ -116,6 +116,7 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   { entity: Entity.GRADING_PERIODS, action: Action.CLOSE, group: 'Calificaciones', description: 'Cerrar y reabrir períodos' },
   { entity: Entity.GRADING_PERIODS, action: Action.UPDATE, group: 'Calificaciones', description: 'Configurar la calificación de su nivel (modo, escala, períodos)' },
   { entity: Entity.REPORT_CARDS, action: Action.PUBLISH, group: 'Calificaciones', description: 'Publicar boletines a las familias' },
+  { entity: Entity.REPORT_CARDS, action: Action.UPDATE, group: 'Calificaciones', description: 'Armar el boletín de su nivel (secciones, criterios por área, firmas)' },
   { entity: Entity.ATTENDANCE, action: Action.READ, group: 'Asistencia', description: 'Ver asistencia de su alcance' },
   { entity: Entity.ATTENDANCE, action: Action.UPDATE, group: 'Asistencia', description: 'Tomar y corregir asistencia' },
   { entity: Entity.CONDUCT, action: Action.READ, group: 'Convivencia', description: 'Ver el historial de convivencia de los alumnos de su alcance (incluidos los registros internos)' },

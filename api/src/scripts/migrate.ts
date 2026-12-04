@@ -566,6 +566,15 @@ const migrations: Array<{
       await syncRbacCatalog();
     },
   },
+  {
+    // Boletín configurable: diseño por nivel, criterios por área con sus valoraciones y datos del alumno (aspectos generales, PPI).
+    name: "2026-12-04-report-card-templates",
+    up: async () => {
+      for (const model of [M.ReportCardTemplate, M.ReportIndicator, M.IndicatorGrade, M.StudentReportData]) await (model as unknown as { sync: () => Promise<unknown> }).sync();
+      // Permiso "Armar el boletín" (conducción y Secretaría).
+      await syncRbacCatalog();
+    },
+  },
 ];
 
 const run = async () => {

@@ -33,6 +33,8 @@ const StatsPage = lazy(() => import('./pages/school/StatsPage'));
 const HelpPage = lazy(() => import('./pages/school/HelpPage'));
 const AdminPage = lazy(() => import('./pages/school/AdminPage'));
 const ReportCardPrintPage = lazy(() => import('./pages/school/ReportCardPrintPage'));
+const DivisionReportCardsPage = lazy(() => import('./pages/school/DivisionReportCardsPage'));
+const IndicatorSheetPage = lazy(() => import('./pages/school/IndicatorSheetPage'));
 const ClassroomsPage = lazy(() => import('./pages/school/ClassroomsPage'));
 const ClassroomPage = lazy(() => import('./pages/school/ClassroomPage'));
 const FilesPage = lazy(() => import('./pages/school/FilesPage'));
@@ -166,16 +168,19 @@ export default function App() {
             <Route path="/familia/:id" element={<StudentPage />} />
             <Route path="/mi-perfil" element={<MyStudentProfile />} />
             <Route path="/boletin/:id" element={<ReportCardPrintPage />} />
+            <Route path="/boletines/curso/:divisionId" element={<Need perm={[Entity.GRADES, Action.READ]}><DivisionReportCardsPage /></Need>} />
             <Route path="/alumnos" element={<Need perm={[Entity.USERS, Action.READ]}><StudentsPage /></Need>} />
             <Route path="/alumnos/:id" element={<Need perm={[Entity.USERS, Action.READ]}><StudentPage /></Need>} />
             <Route path="/division/:id" element={<Need perm={[Entity.GRADES, Action.READ]}><DivisionStatusPage /></Need>} />
             <Route path="/materias" element={<Need any={[[Entity.GRADES, Action.UPDATE], [Entity.GRADES, Action.READ]]}><SubjectsPage /></Need>} />
             <Route path="/materias/:divisionId/:subjectId" element={<Need any={[[Entity.GRADES, Action.UPDATE], [Entity.GRADES, Action.READ]]}><GradeSheetPage /></Need>} />
+            <Route path="/materias/:divisionId/:subjectId/criterios" element={<Need any={[[Entity.GRADES, Action.UPDATE], [Entity.GRADES, Action.READ]]}><IndicatorSheetPage /></Need>} />
+            <Route path="/valoraciones/:divisionId" element={<Need any={[[Entity.GRADES, Action.UPDATE], [Entity.GRADES, Action.READ]]}><IndicatorSheetPage /></Need>} />
             <Route path="/asistencia" element={<Need perm={[Entity.ATTENDANCE, Action.UPDATE]}><AttendancePage /></Need>} />
             <Route path="/estadisticas" element={<Need any={[[Entity.ATTENDANCE, Action.READ], [Entity.GRADES, Action.READ]]}><StatsPage /></Need>} />
             <Route path="/ayuda" element={<HelpPage />} />
             <Route path="/alertas" element={<Need perm={[Entity.ALERTS, Action.READ]}><AlertsPage /></Need>} />
-            <Route path="/admin" element={<Need any={[[Entity.SCHOOL, Action.UPDATE], [Entity.USERS, Action.UPDATE]]}><AdminPage /></Need>} />
+            <Route path="/admin" element={<Need any={[[Entity.SCHOOL, Action.UPDATE], [Entity.USERS, Action.UPDATE], [Entity.REPORT_CARDS, Action.UPDATE]]}><AdminPage /></Need>} />
             <Route path="/personas" element={<Need perm={[Entity.USERS, Action.READ]}><PeoplePage /></Need>} />
             <Route path="/cobros" element={<CollectionsPage />} />
             <Route path="/pagos" element={<PaymentsPage />} />

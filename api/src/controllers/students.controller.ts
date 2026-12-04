@@ -13,7 +13,7 @@ import { conflict, forbidden } from '../lib/http';
 import { Entity, Action } from '../constants/permissions';
 import { StudentInput, guardianInput, studentBody, studentQuery } from '../validators/students.validator';
 import { RoleCode } from '../constants/roles';
-import { buildReportCard } from '../services/grades';
+import { buildReportCard } from '../services/reportCards';
 import { assertEmailFree } from '../services/studentEmail';
 import { ensureStudentAccount, ensureStudentRole, disableStudentAccount, hasAdultRole, ADULT_DNI_REASON, credentialOf, accountSummary, divisionLevelType, EnsureAccountResult } from '../services/studentAccounts';
 

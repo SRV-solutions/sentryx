@@ -10,7 +10,10 @@ const dateRange = z.object({ startDate: z.string().date(), endDate: z.string().d
 export const createDefaultStructure = {
   body: z.object({
     primaryYears: z.union([z.literal(6), z.literal(7)]).default(6),
-    secondaryYears: z.union([z.literal(5), z.literal(6)]).default(6),
+    // 5 (CABA y las jurisdicciones 7+5), 6 (PBA y las 6+6, o técnica de las 7+5) o 7 (técnica de las 6+6).
+    secondaryYears: z.union([z.literal(5), z.literal(6), z.literal(7)]).default(6),
+    /** Salas de Inicial: 2, 3, 4 y 5 años. */
+    initialRooms: z.array(z.number().int().min(2).max(5)).min(1).max(4).default([3, 4, 5]),
     sections: z.array(z.string().trim().min(1).max(10)).max(6).default(['A']),
     shift: z.string().trim().max(30).default('Mañana'),
     createSubjects: z.boolean().default(true),

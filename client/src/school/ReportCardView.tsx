@@ -1,10 +1,12 @@
-import type { ReportCard, Period, GradeValue } from './types';
+import { Fragment } from 'react';
+import type { ReportCard, Period, GradeValue, IndicatorRow } from './types';
 import { Badge } from '../ui';
+import { formatValue } from './reportCard';
 
-const cell = (g: GradeValue | undefined, kind: Period['kind']) => {
+const cell = (g: GradeValue | undefined, kind: Period['kind'], data: ReportCard) => {
   if (!g) return <span className="muted">—</span>;
   const tone = g.atRisk ? { color: 'var(--danger)', fontWeight: 800 } : { fontWeight: 700 };
-  if (kind === 'NUMERIC') return <span style={tone}>{g.numericValue ?? '—'}</span>;
+  if (kind === 'NUMERIC') return <span style={tone}>{formatValue(g, data.template, data.division.gradeYear) || '—'}</span>;
   if (kind === 'CONCEPTUAL') return <span style={tone}>{g.conceptualValue ?? '—'}</span>;
   return <span className="small">{g.narrative ? 'Ver informe' : '—'}</span>;
 };
@@ -50,7 +52,18 @@ export const ReportCardView = ({ data }: { data: ReportCard }) => {
   }, []);
   const hasGroups = groups.some((g) => g.name);
   const numeric = data.periods.filter((p) => p.kind === 'NUMERIC');
-  const hasFinal = numeric.length > 0;
+  const hasFinal = numeric.length > 0 && data.template?.finalColumn !== false;
+  const gradeYear = data.division.gradeYear;
+  /** Renglones de criterios debajo de un área (o de una valoración actitudinal). */
+  const indicatorRows = (list: IndicatorRow[] | undefined) =>
+    list?.map((ind) => (
+      <tr key={ind.id}>
+        <td className="sticky-col small muted" style={{ whiteSpace: 'normal', minWidth: 190, maxWidth: 340, paddingLeft: 22 }}>{ind.text}</td>
+        {data.periods.map((p) => <td key={p.id} className="small">{(!p.summaryOf && formatValue(ind.grades[p.id], data.template, gradeYear)) || <span className="muted">—</span>}</td>)}
+        {hasFinal && <td />}
+      </tr>
+    ));
+  const generalFields = data.template?.general.enabled ? data.template.general.fields.filter((f) => data.general?.[f.key]) : [];
   const narrativePeriods = data.periods.filter((p) => p.kind === 'NARRATIVE');
   const s = data.level.settings;
   const legend = [
@@ -86,19 +99,56 @@ export const ReportCardView = ({ data }: { data: ReportCard }) => {
           </thead>
           <tbody>
             {data.rows.map((r) => (
-              <tr key={r.subjectId}>
-                <td className="sticky-col" style={{ fontWeight: 700 }}>{r.subject}</td>
-                {data.periods.map((p) => (
-                  <td key={p.id}>{cell(r.grades[p.id], p.kind)}</td>
-                ))}
-                {hasFinal && (
-                  <td>{r.final === null ? <span className="muted">—</span> : <Badge tone={r.finalApproved ? 'ok' : 'danger'}>{r.final}</Badge>}</td>
-                )}
-              </tr>
+              <Fragment key={r.subjectId}>
+                <tr>
+                  <td className="sticky-col" style={{ fontWeight: 700 }}>{r.subject}{r.ppi && <span className="xs muted"> · PPI</span>}</td>
+                  {data.periods.map((p) => (
+                    <td key={p.id}>{cell(r.grades[p.id], p.kind, data)}</td>
+                  ))}
+                  {hasFinal && (
+                    <td>{r.final === null ? <span className="muted">—</span> : <Badge tone={r.finalApproved ? 'ok' : 'danger'}>{r.final}</Badge>}</td>
+                  )}
+                </tr>
+                {indicatorRows(r.indicators)}
+              </Fragment>
             ))}
           </tbody>
         </table>
       </div>
+      {!!data.attitudinal?.length && (
+        <>
+          <h3 className="h3">{data.template?.attitudinal.title || 'Valoraciones actitudinales'}</h3>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th className="sticky-col">Área</th>
+                  {data.periods.map((p) => <th key={p.id}>{p.summaryOf ? '' : p.name.replace('Bimestre', 'Bim.').replace('Trimestre', 'Trim.')}</th>)}
+                  {hasFinal && <th />}
+                </tr>
+              </thead>
+              <tbody>
+                {data.attitudinal.map((a) => (
+                  <Fragment key={a.id}>
+                    <tr>
+                      <td className="sticky-col" style={{ fontWeight: 700 }}>{a.text}</td>
+                      {data.periods.map((p) => <td key={p.id} style={{ fontWeight: 700 }}>{(!p.summaryOf && formatValue(a.grades[p.id], data.template, gradeYear)) || <span className="muted">—</span>}</td>)}
+                      {hasFinal && <td />}
+                    </tr>
+                    {indicatorRows(a.indicators)}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {generalFields.length > 0 && (
+        <section className="card card-pad stack" style={{ gap: 6 }}>
+          <h3 className="h3">{data.template!.general.title || 'Aspectos generales'}</h3>
+          {generalFields.map((f) => <p key={f.key} className="small" style={{ margin: 0 }}><b>{f.label}</b> {data.general![f.key]}</p>)}
+        </section>
+      )}
       <p className="xs muted">{legend} En rojo: valoraciones por debajo de lo esperado.</p>
       {narrativePeriods.map((p) => {
         const rows = data.rows.filter((r) => r.grades[p.id]?.narrative);

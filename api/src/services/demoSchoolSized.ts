@@ -12,6 +12,7 @@ import bcrypt from 'bcrypt';
 import { QueryTypes } from 'sequelize';
 import * as M from '../models';
 import { createSchool } from './schoolSetup';
+import { suggestRanges } from './academicSetup';
 import { evaluateAlerts } from './alerts';
 import { LevelType, LEVEL_TYPES } from '../constants/school';
 import { RoleCode, SchoolRole } from '../constants/roles';
@@ -421,7 +422,16 @@ export const createSizedDemoSchool = async (o: { name: string; slug: string; pas
   /** Materias de cada curso con su docente, en el orden del plan (la primera es la de la docente del curso). */
   const taught = plan.divisions.map((_, d) => plan.assignments.filter((a) => a.division === d).map((a) => ({ subject: subjects[a.subject], teacher: teacherUsers[a.teacher] })));
   const periods = new Map<LevelType, M.GradingPeriod[]>();
-  for (const level of plan.levels) periods.set(level, await M.GradingPeriod.findAll({ where: { levelId: lv[level]!.id, academicYearId: year.id }, order: [['order', 'ASC']] }));
+  for (const level of plan.levels) {
+    const list = await M.GradingPeriod.findAll({ where: { levelId: lv[level]!.id, academicYearId: year.id }, order: [['order', 'ASC']] });
+    // Fechas de cada período (el ciclo repartido en partes iguales): con ellas el boletín cuenta las inasistencias por período.
+    const dated = list.filter((p) => !p.summaryOf);
+    if (year.startDate && year.endDate) {
+      const ranges = suggestRanges(year.startDate, year.endDate, dated.length);
+      for (const [i, p] of dated.entries()) await p.update(ranges[i]);
+    }
+    periods.set(level, list);
+  }
 
   // --- Alumnos (los de Secundario, con cuenta propia que ingresa con su DNI) ---
   const seats = plan.divisions.flatMap((d, division) => Array.from({ length: config.studentsPerCourse }, (_, k) => ({ division, level: d.level, gradeYear: d.gradeYear, k })));

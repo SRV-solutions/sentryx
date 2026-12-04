@@ -14,6 +14,9 @@ interface SubjectCard {
   division: { id: number; name: string };
   level: { id: number; name: string; type: string };
   subject: { id: number; name: string };
+  /** El curso tiene valoraciones actitudinales (convivencia, trabajo en el aula). */
+  attitudinal?: boolean;
+  canWriteAttitudinal?: boolean;
   periods: Array<{ id: number; name: string; kind: PeriodKind; closed: boolean; loaded: number; students: number }>;
 }
 
@@ -61,9 +64,11 @@ export default function SubjectsPage() {
         <section key={title} className="stack">
           <div className="row-between">
             <h2 className="h2">{title}</h2>
-            {canAll && (
-              <Link to={`/division/${subjects[0].division.id}`} className="small">Estado académico →</Link>
-            )}
+            <div className="row wrap small" style={{ gap: 14 }}>
+              {subjects[0].attitudinal && (canAll || subjects[0].canWriteAttitudinal) && <Link to={`/valoraciones/${subjects[0].division.id}`}>Valoraciones actitudinales →</Link>}
+              {canAll && <Link to={`/boletines/curso/${subjects[0].division.id}`}>Boletines del curso →</Link>}
+              {canAll && <Link to={`/division/${subjects[0].division.id}`}>Estado académico →</Link>}
+            </div>
           </div>
           <div className="grid grid-auto">
             {subjects.map((s) => {

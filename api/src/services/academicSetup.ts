@@ -13,10 +13,12 @@ import { badRequest, conflict } from '../lib/http';
 // ---------------- Estructura por defecto ----------------
 
 export interface DefaultStructureOptions {
-  /** Años de Primaria (6 en CABA/PBA, 7 en varias provincias). */
+  /** Años de Primaria: 7 en CABA y las jurisdicciones "7+5"; 6 en Provincia de Buenos Aires y las "6+6". */
   primaryYears: 6 | 7;
-  /** Años de Secundaria (6 en PBA, 5 en CABA y otras). */
-  secondaryYears: 5 | 6;
+  /** Años de Secundaria: 5 (7+5) o 6 (6+6); la técnica suma uno (6 o 7). */
+  secondaryYears: 5 | 6 | 7;
+  /** Salas de Inicial a crear (2 a 5 años). Por defecto 3, 4 y 5. */
+  initialRooms?: number[];
   /** Secciones por grado, ej: ['A'] o ['A', 'B']. Una sola sección no agrega letra al nombre. */
   sections: string[];
   shift: string;
@@ -27,7 +29,7 @@ export interface DefaultStructureOptions {
 
 /** Cursos por nivel: [nombre base, año/grado]. El año ordena la promoción (Sala de 5 → 1º grado). */
 const divisionTemplates = (type: LevelType, options: DefaultStructureOptions): Array<[string, number]> => {
-  if (type === 'INICIAL') return [['Sala de 3', 3], ['Sala de 4', 4], ['Sala de 5', 5]];
+  if (type === 'INICIAL') return [...new Set(options.initialRooms?.length ? options.initialRooms : [3, 4, 5])].sort().map((n) => [`Sala de ${n}`, n] as [string, number]);
   if (type === 'PRIMARIO') return Array.from({ length: options.primaryYears }, (_, i) => [`${i + 1}º grado`, i + 1]);
   return Array.from({ length: options.secondaryYears }, (_, i) => [`${i + 1}º año`, i + 1]);
 };

@@ -1,9 +1,11 @@
 /** Controlador de grades: la lógica de cada ruta de routes/grades.routes.ts. */
 import { z } from 'zod';
-import { Grade, GradingPeriod, Subject, Level, Division, Enrollment, Student, TeachingAssignment, ReportCardPublication, StudentGuardian, AcademicYear, sequelize } from '../models';
+import { ReportIndicator, Grade, GradingPeriod, Subject, Level, Division, Enrollment, Student, TeachingAssignment, ReportCardPublication, StudentGuardian, AcademicYear, sequelize } from '../models';
 import { asyncHandler, notFound, forbidden, badRequest } from '../lib/http';
 import { assertDivision, teaches, assertStudentAccess, divisionWhere, SchoolSession } from '../services/schoolSession';
-import { normalizeEntry, isEmpty, buildReportCard, completionFor, isAtRisk } from '../services/grades';
+import { normalizeEntry, isEmpty, completionFor, isAtRisk } from '../services/grades';
+import { buildReportCard, indicatorsForDivision, templateFor } from '../services/reportCards';
+import { canEditReportData, canWriteAttitudinal } from './reportCards.controller';
 import { audit } from '../services/audit';
 import { notify } from '../services/notifications';
 import { Entity, Action } from '../constants/permissions';
@@ -31,10 +33,13 @@ export const listMySubjects = asyncHandler(async (req, res) => {
       order: [[Division, 'name', 'ASC'], [Subject, 'name', 'ASC']],
     });
     const divisionIds = [...new Set(assignments.map((a) => a.divisionId as number))];
-    const [completion, periods] = await Promise.all([
+    const [completion, periods, areas] = await Promise.all([
       completionFor(divisionIds, session.academicYearId),
       GradingPeriod.findAll({ where: { schoolId: session.schoolId, academicYearId: session.academicYearId }, order: [['order', 'ASC']] }),
+      ReportIndicator.findAll({ where: { schoolId: session.schoolId, subjectId: null, parentId: null, active: true } as never, attributes: ['levelId', 'gradeYear'], raw: true }),
     ]);
+    /** ¿El curso tiene valoraciones actitudinales para cargar? */
+    const hasAttitudinal = (d: Division) => areas.some((a) => a.levelId === d.levelId && (a.gradeYear === null || a.gradeYear === d.gradeYear));
     res.json(
       assignments.map((a) => {
         const levelPeriods = periods.filter((p) => p.levelId === a.Division!.levelId);
@@ -43,6 +48,8 @@ export const listMySubjects = asyncHandler(async (req, res) => {
           division: { id: a.Division!.id, name: a.Division!.name },
           level: a.Division!.Level,
           subject: a.Subject,
+          attitudinal: hasAttitudinal(a.Division!),
+          canWriteAttitudinal: canWriteAttitudinal(session, a.divisionId as number),
           periods: levelPeriods.map((p) => {
             const c = completion.loaded.find((x) => x.divisionId === a.divisionId && x.subjectId === a.subjectId && x.periodId === p.id);
             return { id: p.id, name: p.name, kind: p.kind, closed: !!p.closedAt, loaded: c?.n ?? 0, students: completion.students.get(a.divisionId as number) ?? 0 };
@@ -76,6 +83,7 @@ export const getGradeSheet = asyncHandler(async (req, res) => {
       Grade.findAll({ where: { divisionId, subjectId } }),
       ReportCardPublication.findAll({ where: { divisionId }, attributes: ['periodId'], raw: true }),
     ]);
+    const [indicators, template] = await Promise.all([indicatorsForDivision(division), templateFor(division.levelId as number)]);
     const published = new Set(publications.map((p) => p.periodId));
 
     res.json({
@@ -95,6 +103,8 @@ export const getGradeSheet = asyncHandler(async (req, res) => {
       })),
       canEdit: canWrite(session, divisionId, subjectId),
       canEditClosed: session.can(Entity.GRADES, Action.UPDATE_ANY),
+      indicatorCount: indicators.filter((i) => i.subjectId === subject.id).length,
+      bands: template.config.bands,
     });
   });
 
@@ -175,7 +185,9 @@ export const getReportCard = asyncHandler(async (req, res) => {
     const onlyPublished = asGuardian || !session.can(Entity.GRADES, Action.READ);
     const report = await buildReportCard({ studentId, academicYearId, onlyPublished });
     if (!report) throw notFound(year ? `El alumno no estuvo inscripto en el ciclo ${year.year}.` : 'El alumno no está inscripto en el ciclo actual.');
-    res.json({ student, academicYearId, ...report });
+    // Aspectos generales y PPI: se editan solo en el ciclo actual y por quien corresponde.
+    const canEditData = !asGuardian && academicYearId === session.academicYearId && canEditReportData(session, report.division.id);
+    res.json({ ...report, student, academicYearId, canEditData });
   });
 
 /** Estado académico de una división: alumnos con materias en riesgo (para docentes y conducción). */

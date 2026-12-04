@@ -17,6 +17,7 @@ import { StudentSubjects } from '../../school/StudentSubjects';
 import { ConductPanel } from '../../school/ConductPanel';
 import { StudentEmailCard, LoadEmailForm, emailNeedsAttention } from '../../school/StudentEmailCard';
 import { CertificateSheet } from '../../school/documents';
+import { ReportDataSheet } from '../../school/ReportDataSheet';
 
 type Tab = 'materias' | 'boletin' | 'asistencia' | 'convivencia' | 'juegos' | 'datos';
 
@@ -241,6 +242,7 @@ export default function StudentPage() {
   const [adding, setAdding] = useState(false);
   const [unlinking, setUnlinking] = useState<{ id: number; name: string } | null>(null);
   const [certificate, setCertificate] = useState(false);
+  const [reportData, setReportData] = useState(false);
   const unlink = useMutation({
     mutationFn: (linkId: number) => apiSend('DELETE', `/school/guardians/${linkId}`),
     onSuccess: () => (qc.invalidateQueries({ queryKey: ['student', id] }), setUnlinking(null), toast('Familiar desvinculado')),
@@ -329,9 +331,15 @@ export default function StudentPage() {
             <>
               <div className="row-between no-print">
                 <span className="small muted">{isGuardian || !can(Entity.GRADES, Action.READ) ? 'Se muestran los períodos publicados por la escuela.' : 'Vista del personal: incluye períodos sin publicar.'}</span>
-                <Link to={`/boletin/${id}${yearId ? `?ciclo=${yearId}` : ''}`} className="btn btn-sm btn-ghost"><Printer size={16} /> Imprimir</Link>
+                <div className="row wrap" style={{ gap: 8 }}>
+                  {report.data.canEditData && (report.data.template?.ppi || (report.data.template?.general.enabled && report.data.template.general.fields.length > 0)) && (
+                    <button type="button" className="btn btn-sm btn-ghost" onClick={() => setReportData(true)}>Datos del boletín</button>
+                  )}
+                  <Link to={`/boletin/${id}${yearId ? `?ciclo=${yearId}` : ''}`} className="btn btn-sm btn-ghost"><Printer size={16} /> Imprimir o PDF</Link>
+                </div>
               </div>
               <ReportCardView data={report.data} />
+              {reportData && <ReportDataSheet card={report.data} onClose={() => setReportData(false)} />}
             </>
           )}
         </>

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Save, Lock, Unlock, Send, MessageSquarePlus } from 'lucide-react';
+import { ArrowLeft, Save, Lock, Unlock, Send, MessageSquarePlus, ListChecks, Printer } from 'lucide-react';
 import { apiGet, apiSend } from '../../lib/api';
 import { useSchool } from '../../school/SchoolContext';
 import { Avatar, Badge, Chips, ErrorBox, Skeleton, useToast, fullName, Sheet, Field } from '../../ui';
-import type { LevelSettings, Period, PersonLite } from '../../school/types';
+import type { LevelSettings, Period, PersonLite, ScaleBand } from '../../school/types';
+import { bandLabel } from '../../school/reportCard';
 import { Entity, Action } from '../../school/permissions';
 
 interface Sheet_ {
@@ -17,6 +18,9 @@ interface Sheet_ {
   grades: Array<{ studentId: number; periodId: number; numericValue: number | null; conceptualValue: string | null; narrative: string | null; observation: string | null }>;
   canEdit: boolean;
   canEditClosed: boolean;
+  /** Criterios del área en este curso (se cargan en su propia planilla). */
+  indicatorCount?: number;
+  bands?: ScaleBand[];
 }
 
 type Draft = { numericValue: string; conceptualValue: string; narrative: string; observation: string };
@@ -167,6 +171,16 @@ export default function GradeSheetPage() {
         {period.published && <Badge tone="ok">Publicado a familias</Badge>}
       </div>
 
+      {!!d.indicatorCount && (
+        <Link to={`/materias/${divisionId}/${subjectId}/criterios`} className="card card-link card-pad row" style={{ gap: 10 }}>
+          <ListChecks size={20} className="accent" />
+          <div className="grow">
+            <div className="h3">Criterios del área ({d.indicatorCount})</div>
+            <div className="xs muted">Además de esta nota, el boletín lleva la valoración de cada criterio. Se cargan en su planilla.</div>
+          </div>
+        </Link>
+      )}
+
       {period.summaryOf && <div className="alert alert-info small">Es la nota de cierre del {period.summaryOf}: la carga la docente (no se calcula sola). Entre paréntesis se sugiere el promedio de las notas numéricas de ese cuatrimestre. La final anual es el promedio de las notas de cuatrimestre.</div>}
       {!d.canEdit && <div className="alert alert-info small">Vista de solo lectura: no dictás esta materia.</div>}
       {d.canEdit && period.closed && !d.canEditClosed && <div className="alert alert-warn small">El período está cerrado. Si necesitás corregir una nota, pedile a la dirección que lo reabra.</div>}
@@ -203,6 +217,7 @@ export default function GradeSheetPage() {
                 <div className="h3 truncate">{st.lastName}, {st.firstName}</div>
                 {v.observation && <div className="xs muted truncate">📝 {v.observation}</div>}
                 {period.summaryOf && suggested(st.id) !== null && <div className="xs muted">(promedio {period.summaryOf}: {suggested(st.id)})</div>}
+                {period.kind === 'NUMERIC' && bandLabel(d.bands, num) && <div className="xs muted">{bandLabel(d.bands, num)}</div>}
               </div>
               {period.kind === 'NUMERIC' && (
                 <input
@@ -265,6 +280,7 @@ export default function GradeSheetPage() {
                 <Send size={16} /> Publicar boletín a familias
               </button>
             )}
+            {can(Entity.GRADES, Action.READ) && <Link to={`/boletines/curso/${divisionId}`} className="btn btn-sm btn-ghost"><Printer size={16} /> Imprimir los boletines del curso</Link>}
           </div>
         </div>
       )}

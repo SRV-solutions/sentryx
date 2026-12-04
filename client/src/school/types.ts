@@ -120,12 +120,52 @@ export interface Structure { levels: Level[]; years: Array<{ id: number; year: n
 
 export interface GradeValue { numericValue: number | null; conceptualValue: string | null; narrative: string | null; observation: string | null; atRisk?: boolean }
 
+/** Nombre de un rango de nota numérica: 8 y 9 → "Avanzado". */
+export interface ScaleBand { label: string; min: number; max: number; description?: string | null }
+
+/** Diseño del boletín de un nivel (Administración → Boletín). Igual que ReportCardConfig del servidor. */
+export interface ReportCardConfig {
+  title: string;
+  headerLines: string[];
+  cover: boolean;
+  institutional: { enabled: boolean; title: string; text: string };
+  bands: ScaleBand[];
+  labelOnlyYears: number[];
+  showScale: boolean;
+  general: { enabled: boolean; title: string; fields: Array<{ key: string; label: string; type: 'YESNO' | 'TEXT' }> };
+  ppi: boolean;
+  indicators: boolean;
+  attitudinal: { enabled: boolean; title: string };
+  attendance: boolean;
+  finalColumn: boolean;
+  observations: boolean;
+  entryExit: boolean;
+  blocks: Array<{ title: string; text: string }>;
+  signatures: Array<{ label: string; name: string }>;
+  footer: string;
+}
+
+export interface IndicatorCell { numericValue: number | null; conceptualValue: string | null }
+/** Criterio de un área con su valoración por período. */
+export interface IndicatorRow { id: number; text: string; grades: Record<number, IndicatorCell> }
+
 export interface ReportCard {
   student: { id: number; firstName: string; lastName: string; dni: string | null };
-  division: { id: number; name: string };
+  academicYearId?: number;
+  year?: number | null;
+  school?: { name: string; cue: string | null; address: string | null; logoUrl: string | null };
+  division: { id: number; name: string; shift?: string | null; gradeYear?: number };
   level: { id: number; name: string; type: LevelType; settings: LevelSettings };
   periods: Period[];
-  rows: Array<{ subjectId: number; subject: string; grades: Record<number, GradeValue>; final: number | null; finalApproved: boolean | null }>;
+  rows: Array<{ subjectId: number; subject: string; grades: Record<number, GradeValue>; final: number | null; finalApproved: boolean | null; ppi?: boolean; indicators?: IndicatorRow[] }>;
+  /** Áreas que no son de una materia (convivencia, trabajo en el aula), con sus criterios. */
+  attitudinal?: Array<IndicatorRow & { indicators: IndicatorRow[] }>;
+  /** Aspectos generales del alumno: clave del campo → respuesta. */
+  general?: Record<string, string>;
+  attendance?: { byPeriod: Record<number, { total: number; unjustified: number }>; total: number } | null;
+  template?: ReportCardConfig;
+  /** El que mira puede cargar aspectos generales y PPI. */
+  canEditData?: boolean;
 }
 
 export interface Paginated<T> { data: T[]; pagination: { totalItems: number; currentPage: number; totalPages: number } }
