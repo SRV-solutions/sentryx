@@ -61,8 +61,8 @@ module.exports = {
       WHERE "userId" IS NOT NULL
     `);
 
-    // 3. ⚠️ (Opcional) Eliminar columna userId de Chat
-    // ⚠️ Comenta esto si querés mantener compatibilidad temporal con código viejo
+    // 3. (Opcional) Eliminar columna userId de Chat
+    // Atención: comenta esto si querés mantener compatibilidad temporal con código viejo
     /*
     */
     await queryInterface.removeColumn('Chat', 'userId');

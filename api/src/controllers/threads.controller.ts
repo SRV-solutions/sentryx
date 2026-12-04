@@ -14,6 +14,9 @@ import { Entity, Action } from '../constants/permissions';
 import { newThreadBody } from '../validators/announcements.validator';
 import { signAttachments, toAttachments } from './announcements.controller';
 
+/** Marca de los avisos automáticos de una conversación: la web los muestra centrados, sin burbuja de persona. */
+const SYSTEM_MESSAGE_PREFIX = '[i] ';
+
 const participantOf = async (session: SchoolSession, threadId: number) => {
   const p = await ThreadParticipant.findOne({
     where: { threadId, userId: session.userId },
@@ -181,7 +184,7 @@ export const addParticipant = asyncHandler(async (req, res) => {
       defaults: { threadId: p.threadId as number, userId: req.body.userId, roleLabel: roleLabel(member.role), lastReadAt: null },
     });
     const me = await User.findByPk(session.userId, { attributes: ['firstName', 'lastName'] });
-    await ThreadMessage.create({ threadId: p.threadId as number, senderId: session.userId, body: `ℹ️ ${me?.firstName} ${me?.lastName} sumó a ${roleLabel(member.role)} a la conversación.`, attachments: [] });
+    await ThreadMessage.create({ threadId: p.threadId as number, senderId: session.userId, body: `${SYSTEM_MESSAGE_PREFIX}${me?.firstName} ${me?.lastName} sumó a ${roleLabel(member.role)} a la conversación.`, attachments: [] });
     notify({ userIds: [req.body.userId], title: 'Te sumaron a una conversación', message: p.Thread!.subject, type: 'message', link: `/mensajes/${p.threadId}` });
     res.status(201).json({ ok: true });
   });

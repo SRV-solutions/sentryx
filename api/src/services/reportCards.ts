@@ -91,7 +91,7 @@ export const REPORT_CARD_PRESETS: ReportCardPreset[] = [
     label: 'Primaria · CABA',
     levels: ['PRIMARIO'],
     description: 'Carátula, hoja institucional con la escala, aspectos generales, áreas con criterios y PPI, valoraciones actitudinales, inasistencias e ingreso/egreso.',
-    needs: 'Nota numérica de 1 a 10 y cuatro bimestres. La nota final es una valoración integral del docente, no un promedio: por eso el modelo trae apagada la columna de nota final calculada.',
+    needs: 'Nota numérica de 1 a 10 y cuatro bimestres. La nota final es una valoración integral del docente, no un promedio: activá «Nota final a cargo del docente» en Calificaciones y sale como una columna más (el modelo trae apagado el promedio calculado).',
     config: {
       ...DEFAULT_REPORT_CARD_CONFIG,
       title: 'Documento de Evaluación y Calificación',
@@ -228,7 +228,7 @@ export const buildReportCards = async (opts: { divisionId: number; studentIds: n
   const visibleIds = new Set(visiblePeriods.map((p) => p.id));
 
   // Inasistencias por período: suma del valor en faltas dentro de las fechas de cada período (no las notas de cierre).
-  const datedPeriods = visiblePeriods.filter((p) => !p.summaryOf && p.startDate && p.endDate);
+  const datedPeriods = visiblePeriods.filter((p) => !p.summaryOf && !p.isFinal && p.startDate && p.endDate);
   const absences = config.attendance && datedPeriods.length
     ? await Attendance.findAll({
         where: {
@@ -244,7 +244,9 @@ export const buildReportCards = async (opts: { divisionId: number; studentIds: n
   const subjectNames = new Map<number, string>();
   assignments.forEach((a) => a.Subject && subjectNames.set(a.Subject.id, a.Subject.name));
   const summaryPeriodIds = periods.filter((p) => p.summaryOf).map((p) => p.id);
-  const numericPeriodIds = periods.filter((p) => p.kind === 'NUMERIC' && !p.summaryOf).map((p) => p.id);
+  const numericPeriodIds = periods.filter((p) => p.kind === 'NUMERIC' && !p.summaryOf && !p.isFinal).map((p) => p.id);
+  /** Nota final a cargo de la docente (valoración integral): si el nivel la tiene, la final no se calcula. */
+  const finalPeriod = periods.find((p) => p.isFinal) ?? null;
   const finalSourceIds = summaryPeriodIds.length ? summaryPeriodIds : numericPeriodIds;
   const logoUrl = school ? await resolveLogo(school) : null;
   const round = (n: number) => Math.round(n * 100) / 100;
@@ -277,13 +279,16 @@ export const buildReportCards = async (opts: { divisionId: number; studentIds: n
         // Con notas de cuatrimestre cargadas, la final anual es su promedio; si no, el de los períodos numéricos.
         const numerics = finalSourceIds.map((id) => byPeriod[id]?.numericValue).filter((v): v is number => v !== null && v !== undefined);
         const complete = finalSourceIds.length > 0 && numerics.length === finalSourceIds.length;
-        const final = complete ? round(numerics.reduce((a, b) => a + b, 0) / numerics.length) : null;
+        const average = complete ? round(numerics.reduce((a, b) => a + b, 0) / numerics.length) : null;
+        // La valoración integral puede ser numérica o conceptual; las familias la ven recién cuando se publica.
+        const manual = finalPeriod ? byPeriod[finalPeriod.id] : undefined;
+        const final: number | string | null = finalPeriod ? (manual?.numericValue ?? manual?.conceptualValue ?? null) : average;
         return {
           subjectId,
           subject: name,
           grades: byPeriod,
           final,
-          finalApproved: final === null ? null : final >= level.settings.passingGrade,
+          finalApproved: typeof final === 'number' ? final >= level.settings.passingGrade : null,
           ppi: config.ppi && !!data?.ppiSubjectIds?.includes(subjectId),
           indicators: config.indicators ? shown(indicators.filter((i) => i.subjectId === subjectId)) : [],
         };
@@ -317,7 +322,8 @@ export const buildReportCards = async (opts: { divisionId: number; studentIds: n
       school: { name: school?.name ?? '', cue: school?.cue ?? null, address: school?.address ?? null, logoUrl },
       division: { id: division.id, name: division.name, shift: division.shift, gradeYear: division.gradeYear },
       level: { id: level.id, name: level.name, type: level.type, settings: level.settings },
-      periods: visiblePeriods.map((p) => ({ id: p.id, name: p.name, groupName: p.groupName, kind: p.kind, closed: !!p.closedAt, published: publishedIds.has(p.id), summaryOf: p.summaryOf ?? null })),
+      periods: visiblePeriods.map((p) => ({ id: p.id, name: p.name, groupName: p.groupName, kind: p.kind, closed: !!p.closedAt, published: publishedIds.has(p.id), summaryOf: p.summaryOf ?? null, isFinal: !!p.isFinal })),
+      finalMode: (finalPeriod ? 'MANUAL' : 'AVERAGE') as 'MANUAL' | 'AVERAGE',
       rows,
       attitudinal,
       general: config.general.enabled ? (data?.general ?? {}) : {},

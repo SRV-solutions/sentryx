@@ -103,7 +103,7 @@ const AttendanceTab = ({ id }: { id: number }) => {
           ))}
         </div>
       ) : (
-        <Empty title="Sin inasistencias registradas 🎉" />
+        <Empty title="Sin inasistencias registradas" />
       )}
     </div>
   );

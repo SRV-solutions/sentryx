@@ -62,7 +62,7 @@ const Group = ({ title, subtitle, items, detail }: { title: string; subtitle?: s
             {runs.map((r, k) => (
               <span key={k} className="badge" title={r.gap ? 'Incluye recreo' : undefined} style={{ fontVariantNumeric: 'tabular-nums' }}>
                 {r.from}–{r.to}
-                <span className="muted" style={{ fontWeight: 500 }}> · {r.modules ? `${r.modules} mód.` : hoursLabel(r.minutes)}{r.gap ? ' ☕' : ''}</span>
+                <span className="muted" style={{ fontWeight: 500 }}> · {r.modules ? `${r.modules} mód.` : hoursLabel(r.minutes)}{r.gap && <Coffee size={11} className="chip-icon" aria-label="Incluye recreo" />}</span>
               </span>
             ))}
           </div>

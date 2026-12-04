@@ -175,7 +175,9 @@ export interface ReportCard {
   division: { id: number; name: string };
   level: { id: number; name: string; type: LevelType; settings: { passingGrade: number } };
   periods: Period[];
-  rows: Array<{ subjectId: number; subject: string; grades: Record<number, GradeValue>; final: number | null; finalApproved: boolean | null }>;
+  rows: Array<{ subjectId: number; subject: string; grades: Record<number, GradeValue>; final: number | string | null; finalApproved: boolean | null }>;
+  /** MANUAL: la final la carga la docente en el período «Nota final» (ya viene entre los períodos). */
+  finalMode?: 'MANUAL' | 'AVERAGE';
 }
 
 /** Un ciclo lectivo de la trayectoria del alumno. */

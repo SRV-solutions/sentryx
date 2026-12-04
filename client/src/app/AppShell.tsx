@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { ReactNode, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bell, Moon, Sun, MoreHorizontal, LogOut, ChevronDown, Check, Layers, LifeBuoy, Smartphone } from 'lucide-react';
@@ -9,11 +9,21 @@ import { useSocketEvent } from '../context/SocketContext';
 import { apiGet, apiSend } from '../lib/api';
 import { buildNav, groupOf, NAV_GROUPS, NavGroup, NavItem } from './nav';
 import { Sheet, timeAgo, Empty, useToast, Avatar } from '../ui';
-import { ReportProblemSheet } from '../school/ReportProblem';
-import { TakeToPhoneSheet } from '../school/TakeToPhoneSheet';
-import { StorageFullSheet } from '../school/StorageFullSheet';
-import { TutorialHost } from '../tutorials/TutorialHost';
 import { GlobalSearch } from './GlobalSearch';
+
+// Lo que no hace falta para pintar la pantalla se descarga aparte: los dos primeros recién cuando se abren;
+// el aviso de espacio lleno y el tutorial, apenas termina de cargar la app.
+const ReportProblemSheet = lazy(() => import('../school/ReportProblem').then((m) => ({ default: m.ReportProblemSheet })));
+const TakeToPhoneSheet = lazy(() => import('../school/TakeToPhoneSheet').then((m) => ({ default: m.TakeToPhoneSheet })));
+const StorageFullSheet = lazy(() => import('../school/StorageFullSheet').then((m) => ({ default: m.StorageFullSheet })));
+const TutorialHost = lazy(() => import('../tutorials/TutorialHost').then((m) => ({ default: m.TutorialHost })));
+
+/** Verdadero desde la primera vez que `value` lo fue: el panel se monta al abrirlo y después conserva lo escrito. */
+const useOnceTrue = (value: boolean) => {
+  const seen = useRef(value);
+  if (value) seen.current = true;
+  return seen.current;
+};
 
 const SRV_LOGO = 'https://wearesrv.com/srv-logo-96.webp';
 
@@ -72,6 +82,8 @@ export const AppShell = ({ children, title }: { children: ReactNode; title?: str
   const [schoolOpen, setSchoolOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const reportMounted = useOnceTrue(reportOpen);
+  const phoneMounted = useOnceTrue(phoneOpen);
   const [openGroups, setOpenGroups] = useState(readOpenGroups);
 
   const nav = useMemo(() => buildNav({ session, can, isSuperAdmin }), [session, can, isSuperAdmin]);
@@ -337,10 +349,12 @@ export const AppShell = ({ children, title }: { children: ReactNode; title?: str
         </div>
       </Sheet>
 
-      <ReportProblemSheet open={reportOpen} onClose={() => setReportOpen(false)} />
-      <TakeToPhoneSheet open={phoneOpen} onClose={() => setPhoneOpen(false)} />
-      {session && <StorageFullSheet />}
-      {session && <TutorialHost />}
+      <Suspense fallback={null}>
+        {reportMounted && <ReportProblemSheet open={reportOpen} onClose={() => setReportOpen(false)} />}
+        {phoneMounted && <TakeToPhoneSheet open={phoneOpen} onClose={() => setPhoneOpen(false)} />}
+        {session && <StorageFullSheet />}
+        {session && <TutorialHost />}
+      </Suspense>
 
       <Sheet open={bellOpen} onClose={() => setBellOpen(false)} title="Notificaciones">
         {unreadNotifications > 0 && (

@@ -7,7 +7,7 @@
  */
 import { FormEvent, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Plus, Wand2, X } from 'lucide-react';
+import { Check, Coffee, Copy, Plus, Wand2, X } from 'lucide-react';
 import { apiGet, apiSend } from '../lib/api';
 import { useSchool } from './SchoolContext';
 import { Entity, Action } from './permissions';
@@ -375,7 +375,7 @@ export const PositionSheet = ({ form, onClose, personName }: { form: PositionFor
                 <button type="button" className="icon-btn" aria-label="Quitar franja" onClick={() => removeSlot(i)}><X size={16} /></button>
               </div>
               {modular && expand(s).pieces.some((p) => p.kind === 'break') && (
-                <span className="xs muted">☕ Incluye {expand(s).pieces.filter((p) => p.kind === 'break').map((p) => `${p.label} ${p.from}–${p.to}`).join(', ')}: termina a las {endOf(s)}.</span>
+                <span className="xs muted"><Coffee size={12} className="inline-icon" /> Incluye {expand(s).pieces.filter((p) => p.kind === 'break').map((p) => `${p.label} ${p.from}–${p.to}`).join(', ')}: termina a las {endOf(s)}.</span>
               )}
               {copying === i && (
                 <div className="row wrap" style={{ gap: 6 }}>
@@ -384,7 +384,7 @@ export const PositionSheet = ({ form, onClose, personName }: { form: PositionFor
                     const day = idx + 1;
                     const has = f.schedule.some((x) => x.day === day && x.from === s.from && endOf(x) === endOf(s));
                     return (
-                      <button key={d} type="button" className={`chip ${has ? 'active' : ''}`} disabled={has} onClick={() => copyTo(i, day)}>{has ? '✓ ' : ''}{d}</button>
+                      <button key={d} type="button" className={`chip ${has ? 'active' : ''}`} disabled={has} onClick={() => copyTo(i, day)}>{has && <Check size={12} className="inline-icon" />} {d}</button>
                     );
                   })}
                   <button type="button" className="btn btn-sm btn-ghost" onClick={() => setCopying(null)}>Listo</button>

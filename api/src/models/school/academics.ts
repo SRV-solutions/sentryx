@@ -27,7 +27,15 @@ export class GradingPeriod extends Model<InferAttributes<GradingPeriod>, InferCr
   declare closedAt: Date | null;
   /** Nota de cierre de un grupo (ej: "Nota 1º Cuatrimestre" para los bimestres del 1º Cuatrimestre): sus fechas se superponen con las de sus bimestres a propósito. */
   declare summaryOf: CreationOptional<string | null>;
+  /**
+   * Nota final del año como valoración integral: la carga la docente (no es un promedio). Hay a lo sumo una por
+   * nivel y ciclo, va última y no tiene fechas. Con ella, el boletín no calcula la final.
+   */
+  declare isFinal: CreationOptional<boolean>;
 }
+
+/** Período común (bimestre, trimestre, informe): ni nota de cuatrimestre ni nota final. */
+export const isRegularPeriod = (p: Pick<GradingPeriod, 'summaryOf' | 'isFinal'>) => !p.summaryOf && !p.isFinal;
 
 GradingPeriod.init(
   {
@@ -40,6 +48,7 @@ GradingPeriod.init(
     endDate: { type: DataTypes.DATEONLY, allowNull: true },
     closedAt: { type: DataTypes.DATE, allowNull: true },
     summaryOf: { type: DataTypes.STRING(60), allowNull: true },
+    isFinal: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   },
   {
     sequelize,

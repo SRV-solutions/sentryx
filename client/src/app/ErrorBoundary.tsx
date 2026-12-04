@@ -2,9 +2,10 @@
  * Si una pantalla se rompe, en lugar de dejar la app en negro muestra un aviso con "Recargar" y
  * "Reportar el problema" (el error queda adjunto al reporte automáticamente).
  */
-import { Component, ReactNode, useState } from 'react';
+import { Component, ReactNode, Suspense, lazy, useState } from 'react';
 import { recordClientError } from '../lib/clientErrors';
-import { ReportProblemSheet } from '../school/ReportProblem';
+
+const ReportProblemSheet = lazy(() => import('../school/ReportProblem').then((m) => ({ default: m.ReportProblemSheet })));
 
 const CrashScreen = ({ message, onRetry }: { message: string; onRetry: () => void }) => {
   const [reporting, setReporting] = useState(false);
@@ -20,7 +21,11 @@ const CrashScreen = ({ message, onRetry }: { message: string; onRetry: () => voi
         </div>
         <button className="btn btn-sm btn-ghost" onClick={onRetry}>Volver a intentar sin recargar</button>
       </div>
-      <ReportProblemSheet open={reporting} onClose={() => setReporting(false)} />
+      {reporting && (
+        <Suspense fallback={null}>
+          <ReportProblemSheet open onClose={() => setReporting(false)} />
+        </Suspense>
+      )}
     </div>
   );
 };

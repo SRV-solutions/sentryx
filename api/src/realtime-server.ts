@@ -14,7 +14,7 @@ import { env } from './config/env';
 import { isTrustedOrigin, isTrustedClientKey } from './middlewares/security';
 
 if (!env.REALTIME_SECRET) {
-  console.error('❌ REALTIME_SECRET es obligatorio para el servidor de tiempo real.');
+  console.error('ERROR: REALTIME_SECRET es obligatorio para el servidor de tiempo real.');
   process.exit(1);
 }
 
@@ -97,7 +97,7 @@ io.on('connection', (socket) => {
   socket.join(`user_${(socket.data as { userId: number }).userId}`);
 });
 
-server.listen(env.REALTIME_PORT, env.HOST, () => console.log(`⚡ Sentryx realtime en ${env.HOST}:${env.REALTIME_PORT}`));
+server.listen(env.REALTIME_PORT, env.HOST, () => console.log(`Sentryx realtime en ${env.HOST}:${env.REALTIME_PORT}`));
 
 const shutdown = () => {
   io.close();

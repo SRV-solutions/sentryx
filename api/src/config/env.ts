@@ -86,7 +86,7 @@ const schema = z.object({
 
 const parsed = schema.safeParse(process.env);
 if (!parsed.success) {
-  console.error('❌ Variables de entorno inválidas:', parsed.error.flatten().fieldErrors);
+  console.error('ERROR: Variables de entorno inválidas:', parsed.error.flatten().fieldErrors);
   process.exit(1);
 }
 
@@ -94,12 +94,12 @@ const data = parsed.data;
 const isProd = data.NODE_ENV === 'production';
 
 if (data.REALTIME_MODE === 'remote' && !data.REALTIME_SECRET) {
-  console.error('❌ REALTIME_SECRET es obligatorio con REALTIME_MODE=remote.');
+  console.error('ERROR: REALTIME_SECRET es obligatorio con REALTIME_MODE=remote.');
   process.exit(1);
 }
 
 if (isProd && !data.JWT_SECRET) {
-  console.error('❌ JWT_SECRET es obligatorio en producción (mínimo 16 caracteres).');
+  console.error('ERROR: JWT_SECRET es obligatorio en producción (mínimo 16 caracteres).');
   process.exit(1);
 }
 

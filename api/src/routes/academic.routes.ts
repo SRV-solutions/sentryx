@@ -14,6 +14,8 @@ router.post('/structure/defaults', authorize(Entity.SCHOOL, Action.UPDATE), vali
 router.get('/periods/suggested-ranges', authorize(Entity.GRADING_PERIODS, Action.UPDATE), validate(AcademicValidator.suggestedRanges), AcademicController.getSuggestedRanges);
 router.post('/periods/summaries', authorize(Entity.GRADING_PERIODS, Action.UPDATE), validate(AcademicValidator.summaryPeriods), AcademicController.addSummaryPeriods);
 router.delete('/periods/summaries', authorize(Entity.GRADING_PERIODS, Action.UPDATE), validate(AcademicValidator.summaryPeriods), AcademicController.removeSummaryPeriods);
+router.post('/periods/final', authorize(Entity.GRADING_PERIODS, Action.UPDATE), validate(AcademicValidator.addFinalPeriod), AcademicController.addFinalGradePeriod);
+router.delete('/periods/final', authorize(Entity.GRADING_PERIODS, Action.UPDATE), validate(AcademicValidator.summaryPeriods), AcademicController.removeFinalGradePeriod);
 router.post('/periods/scheme', authorize(Entity.GRADING_PERIODS, Action.UPDATE), validate(AcademicValidator.applyGradingScheme), AcademicController.applyGradingScheme);
 router.post('/years', authorize(Entity.SCHOOL, Action.UPDATE), validate(AcademicValidator.createAcademicYear), AcademicController.createAcademicYear);
 

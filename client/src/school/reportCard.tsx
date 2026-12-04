@@ -22,6 +22,9 @@ export const formatValue = (cell: IndicatorCell | undefined, config: Pick<Report
 };
 
 const shortPeriod = (p: Period) => (p.summaryOf ? `Nota ${p.summaryOf.replace('Cuatrimestre', 'cuatr.')}` : p.name);
+/** Notas de cierre (de cuatrimestre o final del año): valen para el área entera, no llevan valoración por criterio. */
+const isClosing = (p: Period) => !!p.summaryOf || !!p.isFinal;
+const periodClass = (p: Period) => `rc-center${p.isFinal ? ' rc-final' : ''}`;
 const dni = (v: string | null) => (v && /^\d{7,8}$/.test(v) ? v.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : v);
 
 const Signatures = ({ config }: { config: ReportCardConfig }) =>
@@ -104,7 +107,7 @@ const GradesTable = ({ d, config, areas, extraRow }: {
         )}
         <tr>
           <th style={{ width: '38%' }}>Área</th>
-          {d.periods.map((p) => <th key={p.id} className="rc-center">{shortPeriod(p)}</th>)}
+          {d.periods.map((p) => <th key={p.id} className={periodClass(p)}>{shortPeriod(p)}</th>)}
           {showFinal && <th className="rc-center">Nota final</th>}
         </tr>
       </thead>
@@ -118,13 +121,13 @@ const GradesTable = ({ d, config, areas, extraRow }: {
                   {config.ppi && a.ppi !== undefined && <span className="rc-ppi">PPI: {a.ppi ? 'Sí' : 'No'}</span>}
                 </div>
               </td>
-              {d.periods.map((p) => <td key={p.id} className="rc-center">{a.cells[p.id] ?? ''}</td>)}
+              {d.periods.map((p) => <td key={p.id} className={periodClass(p)}>{a.cells[p.id] ?? ''}</td>)}
               {showFinal && <td className="rc-center">{a.final ?? ''}</td>}
             </tr>
             {a.indicators.map((ind) => (
               <tr key={ind.id} className="rc-indicator">
                 <td>{ind.text}</td>
-                {d.periods.map((p) => <td key={p.id} className="rc-center">{p.summaryOf ? '' : formatValue(ind.grades[p.id], config, d.division.gradeYear)}</td>)}
+                {d.periods.map((p) => <td key={p.id} className="rc-center">{isClosing(p) ? '' : formatValue(ind.grades[p.id], config, d.division.gradeYear)}</td>)}
                 {showFinal && <td />}
               </tr>
             ))}
@@ -150,18 +153,20 @@ export const ReportCardDocument = ({ data: d, config: override }: { data: Report
     return formatValue(g, config, year);
   };
   const hasNumeric = d.periods.some((p) => p.kind === 'NUMERIC');
+  // Con nota final a cargo de la docente, la final es la columna de ese período: no se agrega el promedio calculado.
+  const averaged = hasNumeric && d.finalMode !== 'MANUAL';
   const areas: Array<{ key: number; name: string; ppi?: boolean; cells: Record<number, string>; final?: string; indicators: IndicatorRow[] }> = d.rows.map((r) => ({
     key: r.subjectId,
     name: r.subject,
     ppi: r.ppi ?? false,
     cells: Object.fromEntries(d.periods.map((p) => [p.id, cellText(r.grades[p.id], p)])),
-    final: !hasNumeric ? undefined : r.final === null ? '' : formatValue({ numericValue: r.final, conceptualValue: null }, config, year),
+    final: !averaged ? undefined : typeof r.final === 'number' ? formatValue({ numericValue: r.final, conceptualValue: null }, config, year) : '',
     indicators: r.indicators ?? [],
   }));
   const attitudinal = (d.attitudinal ?? []).map((a) => ({
     key: a.id,
     name: a.text,
-    cells: Object.fromEntries(d.periods.map((p) => [p.id, p.summaryOf ? '' : formatValue(a.grades[p.id], config, year)])),
+    cells: Object.fromEntries(d.periods.map((p) => [p.id, isClosing(p) ? '' : formatValue(a.grades[p.id], config, year)])),
     indicators: a.indicators,
   }));
   const narratives = d.periods.filter((p) => p.kind === 'NARRATIVE').map((p) => ({ period: p, rows: d.rows.filter((r) => r.grades[p.id]?.narrative) })).filter((n) => n.rows.length);
@@ -173,8 +178,8 @@ export const ReportCardDocument = ({ data: d, config: override }: { data: Report
   const attendanceRow = d.attendance ? (
     <tr className="rc-area">
       <td><div className="rc-area-name">Inasistencias</div></td>
-      {d.periods.map((p) => <td key={p.id} className="rc-center">{d.attendance!.byPeriod[p.id] ? d.attendance!.byPeriod[p.id].total : ''}</td>)}
-      {config.finalColumn && hasNumeric && <td className="rc-center">{d.attendance.total}</td>}
+      {d.periods.map((p) => <td key={p.id} className={periodClass(p)}>{p.isFinal ? d.attendance!.total : d.attendance!.byPeriod[p.id] ? d.attendance!.byPeriod[p.id].total : ''}</td>)}
+      {config.finalColumn && averaged && <td className="rc-center">{d.attendance.total}</td>}
     </tr>
   ) : undefined;
 

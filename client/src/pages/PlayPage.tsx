@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Trophy, Check, X, Hourglass, LogOut } from 'lucide-react';
+import { Trophy, Check, X, Hourglass, LogOut, Medal } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import { OptionShape, formatSeconds } from '../school/quiz';
 
@@ -152,7 +152,7 @@ const Game = ({ player, onLeave }: { player: Joined; onLeave: () => void }) => {
           <div className="h1">{s.podium.rank ? `Quedaste ${s.podium.rank}º de ${s.podium.players}` : 'Terminó el juego'}</div>
           <div className="h2">{s.score} puntos</div>
           <div className="card stack" style={{ padding: 14, minWidth: 240, gap: 6 }}>
-            {s.podium.top.map((p, i) => <div key={i} className="row-between"><span>{['🥇', '🥈', '🥉'][i]} {p.nickname}</span><b>{p.score}</b></div>)}
+            {s.podium.top.map((p, i) => <div key={i} className="row-between"><span className="row" style={{ gap: 6 }}><Medal size={18} color={['#d4a017', '#9aa3ad', '#b87333'][i]} aria-label={`Puesto ${i + 1}`} /> {p.nickname}</span><b>{p.score}</b></div>)}
           </div>
           <button className="btn btn-ghost" onClick={leave}><LogOut size={16} /> Salir</button>
         </div>

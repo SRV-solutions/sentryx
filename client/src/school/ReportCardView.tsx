@@ -13,7 +13,8 @@ const cell = (g: GradeValue | undefined, kind: Period['kind'], data: ReportCard)
 
 /**
  * Boletín adaptado al nivel:
- * - Secundario: bimestres agrupados por cuatrimestre + nota final (promedio de los numéricos).
+ * - Secundario: bimestres agrupados por cuatrimestre + nota final (promedio de los numéricos, o la que carga la
+ *   docente si el nivel tiene «Nota final» como valoración integral).
  * - Primario: escala conceptual por trimestre.
  * - Inicial: informes narrativos (se muestran como texto, no como tabla).
  */
@@ -52,14 +53,17 @@ export const ReportCardView = ({ data }: { data: ReportCard }) => {
   }, []);
   const hasGroups = groups.some((g) => g.name);
   const numeric = data.periods.filter((p) => p.kind === 'NUMERIC');
-  const hasFinal = numeric.length > 0 && data.template?.finalColumn !== false;
+  const manualFinal = data.finalMode === 'MANUAL';
+  // Con nota final a cargo de la docente, la final es la columna de ese período: no se muestra el promedio.
+  const hasFinal = numeric.length > 0 && data.template?.finalColumn !== false && !manualFinal;
+  const closing = (p: Period) => !!p.summaryOf || !!p.isFinal;
   const gradeYear = data.division.gradeYear;
   /** Renglones de criterios debajo de un área (o de una valoración actitudinal). */
   const indicatorRows = (list: IndicatorRow[] | undefined) =>
     list?.map((ind) => (
       <tr key={ind.id}>
         <td className="sticky-col small muted" style={{ whiteSpace: 'normal', minWidth: 190, maxWidth: 340, paddingLeft: 22 }}>{ind.text}</td>
-        {data.periods.map((p) => <td key={p.id} className="small">{(!p.summaryOf && formatValue(ind.grades[p.id], data.template, gradeYear)) || <span className="muted">—</span>}</td>)}
+        {data.periods.map((p) => <td key={p.id} className="small">{closing(p) ? null : formatValue(ind.grades[p.id], data.template, gradeYear) || <span className="muted">—</span>}</td>)}
         {hasFinal && <td />}
       </tr>
     ));
@@ -70,6 +74,7 @@ export const ReportCardView = ({ data }: { data: ReportCard }) => {
     data.periods.some((p) => p.kind === 'CONCEPTUAL') ? `Escala conceptual: ${s.conceptualScale.join(' · ')}.` : null,
     numeric.length ? `Nota numérica de ${s.numericMin} a ${s.numericMax}; aprobación: ${s.passingGrade}.` : null,
     hasFinal ? (data.periods.some((p) => p.summaryOf) ? 'Nota cuatr. = nota de cierre de cada cuatrimestre; Final = promedio de las dos.' : 'Final = promedio de las notas numéricas.') : null,
+    data.periods.some((p) => p.isFinal) ? 'Nota final = valoración integral del año que define la docente (no es un promedio).' : null,
     narrativePeriods.length ? 'Los informes escritos están debajo de la tabla.' : null,
   ].filter(Boolean).join(' ');
 
@@ -90,7 +95,7 @@ export const ReportCardView = ({ data }: { data: ReportCard }) => {
             <tr>
               <th className="sticky-col">Materia</th>
               {data.periods.map((p) => (
-                <th key={p.id} title={p.summaryOf ? `Nota de cierre del ${p.summaryOf}` : p.kind === 'CONCEPTUAL' ? 'Conceptual' : 'Numérica'} style={p.summaryOf ? { background: 'var(--surface-2)' } : undefined}>
+                <th key={p.id} title={p.isFinal ? 'Valoración integral del año (no es un promedio)' : p.summaryOf ? `Nota de cierre del ${p.summaryOf}` : p.kind === 'CONCEPTUAL' ? 'Conceptual' : 'Numérica'} style={closing(p) ? { background: 'var(--surface-2)' } : undefined}>
                   {p.summaryOf ? 'Nota cuatr.' : p.name.replace('Bimestre', 'Bim.').replace('Trimestre', 'Trim.')}
                 </th>
               ))}
@@ -123,7 +128,7 @@ export const ReportCardView = ({ data }: { data: ReportCard }) => {
               <thead>
                 <tr>
                   <th className="sticky-col">Área</th>
-                  {data.periods.map((p) => <th key={p.id}>{p.summaryOf ? '' : p.name.replace('Bimestre', 'Bim.').replace('Trimestre', 'Trim.')}</th>)}
+                  {data.periods.map((p) => <th key={p.id}>{closing(p) ? '' : p.name.replace('Bimestre', 'Bim.').replace('Trimestre', 'Trim.')}</th>)}
                   {hasFinal && <th />}
                 </tr>
               </thead>
@@ -132,7 +137,7 @@ export const ReportCardView = ({ data }: { data: ReportCard }) => {
                   <Fragment key={a.id}>
                     <tr>
                       <td className="sticky-col" style={{ fontWeight: 700 }}>{a.text}</td>
-                      {data.periods.map((p) => <td key={p.id} style={{ fontWeight: 700 }}>{(!p.summaryOf && formatValue(a.grades[p.id], data.template, gradeYear)) || <span className="muted">—</span>}</td>)}
+                      {data.periods.map((p) => <td key={p.id} style={{ fontWeight: 700 }}>{closing(p) ? null : formatValue(a.grades[p.id], data.template, gradeYear) || <span className="muted">—</span>}</td>)}
                       {hasFinal && <td />}
                     </tr>
                     {indicatorRows(a.indicators)}

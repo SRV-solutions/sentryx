@@ -54,12 +54,12 @@ export const TUTORIALS: Tutorial[] = [
     keywords: ['primeros pasos', 'empezar', 'inicio', 'cómo se usa'],
     audience: (c) => !!c.session,
     steps: [
-      { pose: 'wave', title: '¡Hola! Soy SOLVIX 👋', text: 'Soy el astronauta de Sentryx y te voy a mostrar dónde tocar para hacer cada cosa. Podés omitir el tutorial cuando quieras: después lo volvés a ver desde tu perfil.' },
+      { pose: 'wave', title: '¡Hola! Soy SOLVIX', text: 'Soy el astronauta de Sentryx y te voy a mostrar dónde tocar para hacer cada cosa. Podés omitir el tutorial cuando quieras: después lo volvés a ver desde tu perfil.' },
       { route: '/inicio', target: { selector: '.sidebar, .bottom-nav' }, pose: 'point', title: 'El menú', text: 'Desde acá entrás a cada sección. Solo ves lo que corresponde a tu rol en el colegio.' },
       { target: nav('/comunicados'), pose: 'point', title: 'Comunicados', text: 'Los avisos del colegio y tus charlas están juntos acá: "Recibidos", "Conversaciones" (las respuestas, siempre privadas) y "Enviados".' },
       { target: { selector: '.gsearch-input' }, pose: 'point', title: 'El buscador', text: 'Escribí lo que querés hacer, por ejemplo "notas", "faltas" o "tutorial", y te llevo directo. Las notificaciones (la campanita) te avisan de lo nuevo.' },
       { target: { selector: '.sidebar a[href="/perfil/me"], a[aria-label="Mi perfil"], a[aria-label="Mi cuenta"]' }, pose: 'think', title: 'Tu perfil y tus tutoriales', text: 'En tu perfil está la guía con todos los tutoriales, para repasarlos cuando quieras.' },
-      { pose: 'cheer', title: '¡Listo para despegar! 🚀', text: 'Ya conocés lo básico. Si querés, seguimos con lo que más vas a usar.' },
+      { pose: 'cheer', title: '¡Listo para despegar!', text: 'Ya conocés lo básico. Si querés, seguimos con lo que más vas a usar.' },
     ],
   },
 
@@ -73,7 +73,7 @@ export const TUTORIALS: Tutorial[] = [
     steps: [
       { route: '/materias', target: nav('/materias'), pose: 'point', title: 'Entrá a Materias', text: 'Las materias de cada curso se manejan desde acá.' },
       { target: button('Asignar docentes'), clickOnNext: true, pose: 'point', title: 'Pestaña "Asignar docentes"', text: 'Muestra curso por curso todas las materias, también las que todavía no tienen docente.' },
-      { target: { selector: 'select', text: '+ Asignar docente' }, pose: 'point', title: 'Elegí a la docente', text: 'En cada materia elegís quién la dicta. Si la persona no es docente (por ejemplo, la Rectora), se le suma el rol solo. Con la ✕ se quita.' },
+      { target: { selector: 'select', text: '+ Asignar docente' }, pose: 'point', title: 'Elegí a la docente', text: 'En cada materia elegís quién la dicta. Si la persona no es docente (por ejemplo, la Rectora), se le suma el rol solo. Con la cruz se quita.' },
       { pose: 'think', title: 'También desde la ficha', text: 'En Administración → Personal → Editar → Materias le asignás varias materias a una misma persona.' },
       { pose: 'cheer', title: '¡Hecho!', text: 'Con las materias asignadas, cada docente ya puede cargar notas y su horario.' },
     ],

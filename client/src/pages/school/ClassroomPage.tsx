@@ -163,7 +163,7 @@ const Composer = ({ room, onClose }: { room: Classroom; onClose: () => void }) =
         notifyFamilies: notify,
       }),
     onSuccess: () => {
-      toast('Publicado en el aula ✅');
+      toast('Publicado en el aula');
       qc.invalidateQueries({ queryKey: ['classroom-posts', room.division.id] });
       qc.invalidateQueries({ queryKey: ['classrooms'] });
       // Las tareas, TP y evaluaciones con fecha también aparecen en la agenda, el inicio y el calendario del aula.

@@ -62,7 +62,7 @@
 
   .ui { display: inline-block; background: var(--soft); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; font-weight: 700; color: var(--ink); font-size: 9.5pt; white-space: nowrap; }
   .callout { border-radius: 12px; padding: 10px 14px; margin: 10px 0; font-size: 9.8pt; break-inside: avoid; display: flex; gap: 10px; }
-  .callout .ic { font-size: 13pt; line-height: 1.2; }
+  .callout .ic { line-height: 1; padding-top: 2px; flex-shrink: 0; }
   .tip { background: var(--blue-soft); }
   .warn { background: var(--orange-soft); }
   .callout b { color: var(--ink); }
@@ -133,12 +133,12 @@
   <h3>¿Qué es Sentryx?</h3>
   <p>Sentryx es la plataforma escolar de <b>SRV</b> que reúne en un solo lugar la comunicación y el seguimiento académico de la escuela. Funciona desde el navegador del celular o la computadora y se puede instalar como una app.</p>
   <div class="grid2">
-    <div class="card"><div class="h">📣 Comunicados</div>La escuela informa a todo el colegio, a un nivel, a un curso o a una familia. Se puede pedir confirmación de lectura.</div>
-    <div class="card"><div class="h">💬 Mensajes</div>Chat privado entre familias y docentes, preceptoría o la dirección del nivel, siempre sobre un alumno.</div>
-    <div class="card"><div class="h">🏫 Aulas</div>Cada curso tiene su aula con docentes, alumnos, materiales, videos, tareas y comunicados.</div>
-    <div class="card"><div class="h">📝 Notas y boletines</div>Carga por materia adaptada a cada nivel. Las familias ven el boletín cuando la escuela lo publica.</div>
-    <div class="card"><div class="h">✅ Asistencia</div>Se toma en segundos desde el celular. La familia ve las faltas de su hijo al instante.</div>
-    <div class="card"><div class="h">🚨 Alertas</div>Avisos automáticos cuando un alumno supera las reglas de inasistencia que define la escuela.</div>
+    <div class="card"><div class="h">Comunicados</div>La escuela informa a todo el colegio, a un nivel, a un curso o a una familia. Se puede pedir confirmación de lectura.</div>
+    <div class="card"><div class="h">Mensajes</div>Chat privado entre familias y docentes, preceptoría o la dirección del nivel, siempre sobre un alumno.</div>
+    <div class="card"><div class="h">Aulas</div>Cada curso tiene su aula con docentes, alumnos, materiales, videos, tareas y comunicados.</div>
+    <div class="card"><div class="h">Notas y boletines</div>Carga por materia adaptada a cada nivel. Las familias ven el boletín cuando la escuela lo publica.</div>
+    <div class="card"><div class="h">Asistencia</div>Se toma en segundos desde el celular. La familia ve las faltas de su hijo al instante.</div>
+    <div class="card"><div class="h">Alertas</div>Avisos automáticos cuando un alumno supera las reglas de inasistencia que define la escuela.</div>
   </div>
 </section>
 
@@ -157,7 +157,7 @@
         <li>Escribí la <b>contraseña temporal</b> que te dio la escuela y tocá <span class="ui">Ingresar</span>.</li>
         <li>La primera vez, Sentryx te pide <b>elegir una contraseña propia</b> (mínimo 8 caracteres).</li>
       </ol>
-      <div class="callout tip"><span class="ic">🔑</span><div><b>¿Olvidaste tu contraseña?</b> Tocá <span class="ui">¿Olvidaste tu contraseña?</span> e ingresá tu email: te llega un enlace para crear una nueva (vale 1 hora). Si no tenés email cargado, pedile a la secretaría que te la restablezca.</div></div>
+      <div class="callout tip"><span class="ic"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span><div><b>¿Olvidaste tu contraseña?</b> Tocá <span class="ui">¿Olvidaste tu contraseña?</span> e ingresá tu email: te llega un enlace para crear una nueva (vale 1 hora). Si no tenés email cargado, pedile a la secretaría que te la restablezca.</div></div>
     </div>
     <div><img class="phone" src="01-login.png"><div class="phone-cap">Ingreso con la identidad del colegio</div></div>
   </div>
@@ -165,9 +165,9 @@
   <h3>Instalar Sentryx en el celular</h3>
   <p>Sentryx no se descarga de ninguna tienda: se agrega a la pantalla de inicio en segundos y queda como una app más.</p>
   <div class="grid2">
-    <div class="card"><div class="h">🤖 Android (Chrome)</div>
+    <div class="card"><div class="h">Android (Chrome)</div>
       <ol class="steps" style="margin:6px 0 0"><li>Abrí el link del colegio en <b>Chrome</b>.</li><li>Tocá el menú <span class="ui">⋮</span> (arriba a la derecha).</li><li>Elegí <span class="ui">Instalar app</span> o <span class="ui">Agregar a pantalla principal</span>.</li></ol></div>
-    <div class="card"><div class="h">🍎 iPhone (Safari)</div>
+    <div class="card"><div class="h">iPhone (Safari)</div>
       <ol class="steps" style="margin:6px 0 0"><li>Abrí el link del colegio en <b>Safari</b>.</li><li>Tocá <span class="ui">Compartir</span> (el cuadrado con la flecha).</li><li>Elegí <span class="ui">Agregar a inicio</span> y abrí Sentryx desde ese ícono.</li></ol></div>
   </div>
 
@@ -179,7 +179,7 @@
         <li>En la pantalla de <b>Inicio</b> aparece el aviso <span class="ui">Activá las notificaciones</span>.</li>
         <li>Tocá <span class="ui">Activar</span> y aceptá el permiso del celular.</li>
       </ol>
-      <div class="callout warn"><span class="ic">📱</span><div><b>En iPhone</b> las notificaciones solo funcionan si Sentryx está agregado a la pantalla de inicio (paso anterior) y lo abrís desde ese ícono.</div></div>
+      <div class="callout warn"><span class="ic"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span><div><b>En iPhone</b> las notificaciones solo funcionan si Sentryx está agregado a la pantalla de inicio (paso anterior) y lo abrís desde ese ícono.</div></div>
       <h3>Modo claro y modo oscuro</h3>
       <p>Tocá el ícono de <b>luna / sol</b> arriba a la derecha. Sentryx recuerda tu elección; si no elegís nada, sigue el modo de tu celular.</p>
       <h3>Campana de notificaciones</h3>
@@ -216,14 +216,14 @@
 
   <table>
     <tr><th>Acción</th><th>Fam.</th><th>Doc.</th><th>Prec.</th><th>Secr.</th><th>Adm.</th><th>Cond.</th><th>R. Legal</th></tr>
-    <tr><td>Leer comunicados y aulas</td><td class="yes">✔</td><td class="yes">✔</td><td class="yes">✔</td><td class="yes">✔</td><td class="yes">✔</td><td class="yes">✔</td><td class="yes">✔</td></tr>
-    <tr><td>Enviar comunicados</td><td class="no">—</td><td class="yes">sus cursos</td><td class="yes">sus cursos</td><td class="yes">✔</td><td class="yes">✔</td><td class="yes">✔</td><td class="yes">✔</td></tr>
+    <tr><td>Leer comunicados y aulas</td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td></tr>
+    <tr><td>Enviar comunicados</td><td class="no">—</td><td class="yes">sus cursos</td><td class="yes">sus cursos</td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td></tr>
     <tr><td>Cargar notas</td><td class="no">—</td><td class="yes">sus materias</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">corregir</td><td class="yes">corregir</td></tr>
-    <tr><td>Tomar asistencia</td><td class="no">—</td><td class="no">—</td><td class="yes">✔</td><td class="no">—</td><td class="no">—</td><td class="yes">✔</td><td class="yes">✔</td></tr>
-    <tr><td>Publicar boletines</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">✔</td><td class="no">—</td><td class="yes">✔</td><td class="yes">✔</td></tr>
-    <tr><td>Reglas de alertas</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">✔</td><td class="yes">✔</td></tr>
-    <tr><td>Alta de personal y familias</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">✔</td><td class="yes">✔</td><td class="yes">✔</td><td class="yes">✔</td></tr>
-    <tr><td>Estructura (aulas, materias)</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">*</td><td class="yes">✔</td></tr>
+    <tr><td>Tomar asistencia</td><td class="no">—</td><td class="no">—</td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="no">—</td><td class="no">—</td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td></tr>
+    <tr><td>Publicar boletines</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="no">—</td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td></tr>
+    <tr><td>Reglas de alertas</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td></tr>
+    <tr><td>Alta de personal y familias</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td></tr>
+    <tr><td>Estructura (aulas, materias)</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">*</td><td class="yes"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Sí"><path d="M20 6 9 17l-5-5"/></svg></td></tr>
   </table>
   <p style="font-size:8.5pt;color:var(--muted)">* Solo Dirección o Rectoría con alcance sobre todo el colegio. Todos los cambios sensibles (notas, asistencia, roles, publicaciones) quedan registrados con fecha y autor.</p>
 </section>
@@ -258,7 +258,7 @@
         <li>Tocá el comunicado para leerlo completo y abrir sus adjuntos (PDF, fotos, documentos).</li>
         <li>Si dice <b>"Requiere confirmación"</b>, tocá <span class="ui">Confirmo que lo leí</span>. La escuela ve tu confirmación al instante.</li>
       </ol>
-      <div class="callout tip"><span class="ic">💡</span><div>Debajo de cada comunicado figura <b>por cuál de tus hijos</b> lo recibiste, útil si tenés hijos en distintos cursos o niveles.</div></div>
+      <div class="callout tip"><span class="ic"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span><div>Debajo de cada comunicado figura <b>por cuál de tus hijos</b> lo recibiste, útil si tenés hijos en distintos cursos o niveles.</div></div>
     </div>
     <div><img class="phone" src="03-familia-comunicado.png"><div class="phone-cap">Comunicado con confirmación de lectura</div></div>
   </div>
@@ -310,7 +310,7 @@
         <li><b>Elegí a quién:</b> aparecen solo los docentes de su curso (con su materia), preceptoría, la conducción de su nivel y secretaría.</li>
         <li>Escribí un <b>asunto</b> y tu mensaje, y tocá <span class="ui">Enviar</span>.</li>
       </ol>
-      <div class="callout tip"><span class="ic">🔒</span><div>Las conversaciones son <b>privadas</b>: solo las ven las personas que participan. Si el docente lo necesita, puede sumar a un directivo y vas a ver el aviso en la conversación.</div></div>
+      <div class="callout tip"><span class="ic"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span><div>Las conversaciones son <b>privadas</b>: solo las ven las personas que participan. Si el docente lo necesita, puede sumar a un directivo y vas a ver el aviso en la conversación.</div></div>
     </div>
     <div><img class="phone" src="06-familia-nuevo-mensaje.png"><div class="phone-cap">Nuevo mensaje: alumno y destinatario</div></div>
   </div>
@@ -340,7 +340,7 @@
       <ul class="dots">
         <li>Si te falta cargar notas, aparece un aviso naranja: <b>"Faltan N notas"</b>.</li>
         <li><span class="ui">Estado académico →</span> muestra, por curso, qué alumnos tienen materias en riesgo y su asistencia.</li>
-        <li>El candado 🔒 indica un período <b>cerrado</b> por la dirección.</li>
+        <li>El candado indica un período <b>cerrado</b> por la dirección.</li>
       </ul>
     </div>
     <div><img class="phone" src="07-docente-materias.png"><div class="phone-cap">Panel "Mis materias"</div></div>
@@ -352,10 +352,10 @@
       <ol class="steps">
         <li>Tocá la materia. La planilla se abre en el <b>primer período pendiente</b>; podés cambiar de período arriba.</li>
         <li>Cargá cada nota. El tipo depende del período: <b>numérica</b>, <b>conceptual</b> (lista desplegable) o <b>informe</b> (texto).</li>
-        <li>Con <span class="ui">💬</span> agregás una <b>observación</b> que se ve en el boletín.</li>
+        <li>Con el ícono de comentario agregás una <b>observación</b> que se ve en el boletín.</li>
         <li>Tocá <span class="ui">Guardar</span> (botón naranja). No se guarda nada hasta que lo tocás.</li>
       </ol>
-      <div class="callout warn"><span class="ic">⚡</span><div><b>Carga rápida:</b> elegí una nota y tocá <span class="ui">Poner a todos</span> (o <span class="ui">Solo a los vacíos</span>). Después corregí las excepciones una por una y guardá. Ideal para cargar un curso entero en segundos.</div></div>
+      <div class="callout warn"><span class="ic"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span><div><b>Carga rápida:</b> elegí una nota y tocá <span class="ui">Poner a todos</span> (o <span class="ui">Solo a los vacíos</span>). Después corregí las excepciones una por una y guardá. Ideal para cargar un curso entero en segundos.</div></div>
       <p style="font-size:9pt;color:var(--muted)">Las familias ven las notas recién cuando la escuela publica el boletín. Si un período está cerrado, pedile a la dirección que lo reabra para corregir.</p>
     </div>
     <div><img class="phone" src="08-docente-planilla.png"><div class="phone-cap">Planilla con carga rápida</div></div>
@@ -374,7 +374,7 @@
           <ul class="dots" style="margin-top:4px"><li><b>Pegar links</b>: los videos de YouTube se ven dentro del aula.</li><li><b>Adjuntar archivos</b>: PDF, Word, PowerPoint, fotos, audio o video.</li></ul></li>
         <li>Dejá marcado <b>"Avisar a las familias"</b> y tocá <span class="ui">Publicar</span>.</li>
       </ol>
-      <div class="callout tip"><span class="ic">🎬</span><div>Las <b>fotos se optimizan solas</b> antes de subirse. Para <b>videos largos</b>, subilos a YouTube como "no listado" y pegá el link: se ven igual y no ocupan espacio de la escuela.</div></div>
+      <div class="callout tip"><span class="ic"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span><div>Las <b>fotos se optimizan solas</b> antes de subirse. Para <b>videos largos</b>, subilos a YouTube como "no listado" y pegá el link: se ven igual y no ocupan espacio de la escuela.</div></div>
       <p>Desde el encabezado del aula también tenés accesos directos a <b>Notas</b> de tus materias y al <b>Estado académico</b> del curso.</p>
     </div>
     <div><img class="phone" src="09-docente-aula.png"><div class="phone-cap">Aula vista por el docente</div></div>
@@ -408,12 +408,12 @@
       <h3 style="margin-top:0">Tomar asistencia</h3>
       <ol class="steps">
         <li>Entrá a <span class="ui">Asistencia</span>. Arriba elegís la <b>fecha</b> (por defecto, hoy).</li>
-        <li>Elegí el <b>curso</b>. El círculo verde ✓ indica los cursos ya tomados.</li>
+        <li>Elegí el <b>curso</b>. El círculo verde con un tilde indica los cursos ya tomados.</li>
         <li><b>Todos empiezan presentes.</b> Tocá el estado de un alumno para cambiarlo: <span class="ui">Presente</span> → <span class="ui">Ausente</span> → <span class="ui">Tarde</span> → <span class="ui">Retiro ant.</span></li>
         <li>Si la falta está justificada, marcá <b>"Justificada"</b>.</li>
         <li>Tocá <span class="ui">Guardar</span>. Sentryx pasa solo al <b>siguiente curso pendiente</b>.</li>
       </ol>
-      <div class="callout tip"><span class="ic">⏱️</span><div>Un curso de 30 alumnos con 3 ausentes se toma con <b>4 toques</b>. Las familias ven el estado "Ausente hoy" en su inicio y, si hay alertas configuradas, se disparan solas.</div></div>
+      <div class="callout tip"><span class="ic"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span><div>Un curso de 30 alumnos con 3 ausentes se toma con <b>4 toques</b>. Las familias ven el estado "Ausente hoy" en su inicio y, si hay alertas configuradas, se disparan solas.</div></div>
       <h4>Corregir o justificar después</h4>
       <p>Volvé a elegir la fecha y el curso: la asistencia ya tomada se puede corregir y guardar de nuevo.</p>
       <h4>Valor de cada inasistencia</h4>
@@ -470,10 +470,10 @@
 
   <h3 class="avoid">Cerrar períodos y publicar boletines</h3>
   <div class="grid2">
-    <div class="card"><div class="h">🔒 Cerrar un período <span class="badge">Dirección</span></div>Desde cualquier planilla de notas, en <b>Cierre del período</b> → <span class="ui">Cerrar período</span>. Los docentes ya no pueden modificar las notas de ese período en todo el nivel. Se puede <b>reabrir</b> para correcciones.</div>
-    <div class="card"><div class="h">📢 Publicar el boletín <span class="badge o">Dirección · Secretaría</span></div>En la planilla, <span class="ui">Publicar boletín a familias</span>. Las familias de ese curso reciben un aviso y ven las notas del período. Hasta entonces, las notas son internas.</div>
-    <div class="card"><div class="h">📊 Estado académico</div>Por curso: promedio, materias en riesgo y asistencia de cada alumno, con filtro "En riesgo". Desde <span class="ui">Materias</span> o el encabezado del aula.</div>
-    <div class="card"><div class="h">🖨️ Imprimir boletines</div>En la ficha del alumno → <span class="ui">Boletín</span> → <span class="ui">Imprimir</span>. Sale con encabezado del colegio y espacios de firma; también se puede guardar como PDF.</div>
+    <div class="card"><div class="h">Cerrar un período <span class="badge">Dirección</span></div>Desde cualquier planilla de notas, en <b>Cierre del período</b> → <span class="ui">Cerrar período</span>. Los docentes ya no pueden modificar las notas de ese período en todo el nivel. Se puede <b>reabrir</b> para correcciones.</div>
+    <div class="card"><div class="h">Publicar el boletín <span class="badge o">Dirección · Secretaría</span></div>En la planilla, <span class="ui">Publicar boletín a familias</span>. Las familias de ese curso reciben un aviso y ven las notas del período. Hasta entonces, las notas son internas.</div>
+    <div class="card"><div class="h">Estado académico</div>Por curso: promedio, materias en riesgo y asistencia de cada alumno, con filtro "En riesgo". Desde <span class="ui">Materias</span> o el encabezado del aula.</div>
+    <div class="card"><div class="h">Imprimir boletines</div>En la ficha del alumno → <span class="ui">Boletín</span> → <span class="ui">Imprimir</span>. Sale con encabezado del colegio y espacios de firma; también se puede guardar como PDF.</div>
   </div>
 </section>
 
@@ -492,7 +492,7 @@
         <li>Completá nombre, CUE, teléfono, email y dirección, y tocá <span class="ui">Guardar</span>.</li>
         <li>Copiá el <b>link de ingreso</b> y compartilo con familias y personal (WhatsApp, email o impreso con un código QR).</li>
       </ol>
-      <div class="callout tip"><span class="ic">🎨</span><div>El escudo y el nombre identifican al colegio en toda la app y en la pantalla de ingreso. La marca <b>Sentryx · SRV</b> se mantiene.</div></div>
+      <div class="callout tip"><span class="ic"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span><div>El escudo y el nombre identifican al colegio en toda la app y en la pantalla de ingreso. La marca <b>Sentryx · SRV</b> se mantiene.</div></div>
     </div>
     <div><img class="phone" src="14-admin-institucion.png"><div class="phone-cap">Pestaña Institución</div></div>
   </div>
@@ -506,7 +506,7 @@
     <li><b>Períodos:</b> revisá el tipo de cada período (conceptual, numérica o informe) y cargá sus fechas.</li>
     <li><b>Escala:</b> en "Calificación y asistencia" podés editar la escala conceptual del nivel.</li>
   </ol>
-  <div class="callout warn"><span class="ic">📅</span><div>Las aulas pertenecen al <b>ciclo lectivo vigente</b>. Al empezar un año nuevo se crea el ciclo y se arman las divisiones de ese año.</div></div>
+  <div class="callout warn"><span class="ic"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span><div>Las aulas pertenecen al <b>ciclo lectivo vigente</b>. Al empezar un año nuevo se crea el ciclo y se arman las divisiones de ese año.</div></div>
 </section>
 
 <section class="sec">
@@ -521,9 +521,9 @@
 
   <h3>Cargar alumnos y familias</h3>
   <div class="grid2">
-    <div class="card"><div class="h">👤 Uno por uno</div>
+    <div class="card"><div class="h">Uno por uno</div>
       <ol class="steps" style="margin:6px 0 0"><li><span class="ui">Alumnos y familias</span> → <b>Alta individual</b>.</li><li>Datos del alumno y su <b>división</b>.</li><li>Hasta 4 familiares: nombre, DNI, vínculo, email y teléfono.</li><li><span class="ui">Guardar alumno y familia</span>.</li></ol></div>
-    <div class="card"><div class="h">📄 Todos juntos (CSV)</div>
+    <div class="card"><div class="h">Todos juntos (CSV)</div>
       <ol class="steps" style="margin:6px 0 0"><li><span class="ui">Descargar plantilla</span> y completala en Excel (una fila por alumno, hasta 2 familiares).</li><li>Guardala como <b>CSV</b>.</li><li><span class="ui">Elegir CSV</span> → revisá el resumen → <span class="ui">Importar</span>.</li></ol></div>
   </div>
   <ul class="dots">
@@ -534,7 +534,7 @@
 
   <h3>Archivos y espacio de almacenamiento</h3>
   <p>En <span class="ui">Archivos</span> → <span class="ui">Uso</span> ves cuánto espacio usa el colegio, el detalle por tipo (documentos, imágenes, videos) y el <b>ranking por docente</b>. Desde <span class="ui">Todos</span> podés buscar y eliminar archivos para liberar espacio.</p>
-  <div class="callout tip"><span class="ic">🗂️</span><div>Límites por defecto: <b>25 MB</b> por archivo y <b>300 MB</b> por video. Solo se aceptan formatos de clase (PDF, Office, imágenes, audio y video).</div></div>
+  <div class="callout tip"><span class="ic"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></span><div>Límites por defecto: <b>25 MB</b> por archivo y <b>300 MB</b> por video. Solo se aceptan formatos de clase (PDF, Office, imágenes, audio y video).</div></div>
 </section>
 
 <!-- ======================= 8. FAQ ======================= -->

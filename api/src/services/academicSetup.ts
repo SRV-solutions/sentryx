@@ -1,7 +1,8 @@
-import { Transaction } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { Level, Division, Subject, GradingPeriod, Grade, ReportCardPublication, AcademicYear, TeachingAssignment, sequelize } from '../models';
 import { LevelType, PeriodKind, gradingModeOf, kindsForMode } from '../constants/school';
 import { badRequest, conflict } from '../lib/http';
+import { isRegularPeriod } from '../models/school/academics';
 
 /**
  * CONFIGURACIÓN ACADÉMICA
@@ -154,8 +155,11 @@ export const applyGradingScheme = async (schoolId: number, academicYearId: numbe
   await sequelize.transaction(async (transaction) => {
     for (const level of levels) {
       const specs = periodsFor(level, scheme);
-      const periods = await GradingPeriod.findAll({ where: { levelId: level.id, academicYearId }, order: [['order', 'ASC']], transaction });
-      const periodIds = periods.map((p) => p.id);
+      const all = await GradingPeriod.findAll({ where: { levelId: level.id, academicYearId }, order: [['order', 'ASC']], transaction });
+      // El esquema son los períodos comunes: las notas de cuatrimestre y la nota final no cuentan para la cantidad.
+      const periods = all.filter(isRegularPeriod);
+      const finalPeriod = all.find((p) => p.isFinal);
+      const periodIds = all.map((p) => p.id);
       const gradedPeriodIds = new Set(
         periodIds.length ? (await Grade.findAll({ where: { periodId: periodIds }, attributes: ['periodId'], group: ['periodId'], raw: true, transaction })).map((g) => g.periodId as number) : []
       );
@@ -172,6 +176,11 @@ export const applyGradingScheme = async (schoolId: number, academicYearId: numbe
             },
             { transaction }
           );
+        }
+        // La nota de cuatrimestre abarca las fechas nuevas de sus bimestres.
+        for (const closing of all.filter((p) => p.summaryOf)) {
+          const members = periods.filter((p) => p.groupName === closing.summaryOf);
+          if (members.length) await closing.update({ startDate: members.map((m) => m.startDate).filter(Boolean).sort()[0] ?? null, endDate: members.map((m) => m.endDate).filter(Boolean).sort().reverse()[0] ?? null }, { transaction });
         }
         summary.push({ level: level.name, result: 'actualizado' });
         continue;
@@ -198,10 +207,90 @@ export const applyGradingScheme = async (schoolId: number, academicYearId: numbe
         })),
         { transaction }
       );
+      // Si el nivel tenía nota final a cargo de la docente, se conserva al final del esquema nuevo.
+      if (finalPeriod) await addFinalPeriod(level, academicYearId, { kind: finalPeriod.kind, name: finalPeriod.name }, transaction);
       summary.push({ level: level.name, result: 'rearmado' });
     }
   });
   return summary;
+};
+
+// ---------------- Nota de cuatrimestre ----------------
+
+/**
+ * Agrega la nota de cierre de cada cuatrimestre (un período numérico con `summaryOf`), ubicada justo después de
+ * sus bimestres. Sus fechas abarcan el grupo entero (se superponen a propósito). Devuelve los grupos que sumó.
+ */
+export const addSummaryPeriods = async (schoolId: number, levelId: number, academicYearId: number) => {
+  const periods = await GradingPeriod.findAll({ where: { schoolId, levelId, academicYearId }, order: [['order', 'ASC']] });
+  // Orden contiguo (1..n) antes de intercalar: si quedó algún hueco, se corrige acá.
+  for (const [i, p] of periods.entries()) if (p.order !== i + 1) await p.update({ order: i + 1 });
+  const groups = [...new Set(periods.filter((p) => p.groupName && !p.summaryOf && !p.isFinal).map((p) => p.groupName as string))];
+  if (!groups.length) throw badRequest('Este nivel no tiene cuatrimestres (los períodos no están agrupados).');
+  const created: string[] = [];
+  await sequelize.transaction(async (transaction) => {
+    for (const group of groups) {
+      if (periods.some((p) => p.summaryOf === group)) continue;
+      const members = periods.filter((p) => p.groupName === group && !p.summaryOf);
+      const last = members[members.length - 1];
+      // Deja lugar justo después del último bimestre del grupo (y refleja el corrimiento en memoria para el próximo grupo).
+      const after = last.order;
+      await GradingPeriod.increment('order', { by: 1, where: { schoolId, levelId, academicYearId, order: { [Op.gt]: after } }, transaction });
+      periods.forEach((p) => {
+        if (p.order > after) p.order += 1;
+      });
+      await GradingPeriod.create(
+        {
+          schoolId,
+          levelId,
+          academicYearId,
+          name: `Nota ${group}`,
+          groupName: group,
+          kind: 'NUMERIC',
+          order: last.order + 1,
+          startDate: members.map((m) => m.startDate).filter(Boolean).sort()[0] ?? null,
+          endDate: members.map((m) => m.endDate).filter(Boolean).sort().reverse()[0] ?? null,
+          closedAt: null,
+          summaryOf: group,
+        },
+        { transaction }
+      );
+      created.push(group);
+    }
+  });
+  return created;
+};
+
+// ---------------- Nota final como valoración integral ----------------
+
+export const FINAL_PERIOD_NAME = 'Nota final';
+
+/**
+ * Agrega al nivel la nota final del año que carga la docente (valoración integral, no promedio): un período sin
+ * fechas, último en el orden. Por defecto toma el tipo de nota del último período común. Si ya existe, lo devuelve.
+ */
+export const addFinalPeriod = async (level: Level, academicYearId: number, opts: { kind?: PeriodKind; name?: string } = {}, transaction?: Transaction) => {
+  const periods = await GradingPeriod.findAll({ where: { levelId: level.id, academicYearId }, order: [['order', 'ASC']], transaction });
+  const existing = periods.find((p) => p.isFinal);
+  if (existing) return existing;
+  const regular = periods.filter(isRegularPeriod);
+  if (!regular.length) throw badRequest(`${level.name} todavía no tiene períodos en este ciclo: primero aplicá un esquema de evaluación.`);
+  return GradingPeriod.create(
+    {
+      schoolId: level.schoolId,
+      levelId: level.id,
+      academicYearId,
+      name: opts.name ?? FINAL_PERIOD_NAME,
+      groupName: null,
+      kind: opts.kind ?? regular[regular.length - 1].kind,
+      order: Math.max(...periods.map((p) => p.order)) + 1,
+      startDate: null,
+      endDate: null,
+      closedAt: null,
+      isFinal: true,
+    },
+    { transaction }
+  );
 };
 
 /** Fechas sugeridas: reparte el ciclo lectivo en partes iguales. */

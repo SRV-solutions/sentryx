@@ -47,7 +47,7 @@ export default function AnnouncementScreen() {
   const ack = useMutation({
     mutationFn: () => apiSend('POST', `/school/announcements/${id}/ack`),
     onSuccess: () => {
-      toast('Confirmaste la lectura ✅');
+      toast('Confirmaste la lectura');
       q.refetch();
       qc.invalidateQueries({ queryKey: ['announcements'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });

@@ -56,7 +56,7 @@ const samplePath = (path: string) => path.replace(/:\w+\(([^|)]+)[^)]*\)/g, '$1'
 let failures = 0;
 const fail = (message: string) => {
   failures++;
-  console.log(`  ✗ ${message}`);
+  console.log(`  FALLA ${message}`);
 };
 
 const routes = collect((apiRouter as unknown as { stack: Layer[] }).stack);
@@ -69,7 +69,7 @@ for (const route of writes) {
   const schoolRelative = route.path.replace(/^\/school/, '');
   const allowedForFamilies = route.path.startsWith('/school') && isAllowedForNonStaff(route.method, samplePath(schoolRelative));
   const label = hasAuthorize(route) ? 'authorize' : allowedForFamilies ? 'lista blanca' : DEVICE_ROUTES.test(route.path) ? 'dispositivo propio' : route.guards.includes('requireStaff') ? 'solo personal' : 'SIN CONTROL';
-  console.log(`  ${label === 'SIN CONTROL' ? '✗' : '✓'} ${route.method.padEnd(6)} ${route.path.padEnd(48)} ${label}`);
+  console.log(`  ${label === 'SIN CONTROL' ? 'FALLA' : 'ok   '} ${route.method.padEnd(6)} ${route.path.padEnd(48)} ${label}`);
   if (label === 'SIN CONTROL') fail(`${route.method} ${route.path} no exige ningún permiso`);
 }
 
@@ -77,7 +77,7 @@ console.log('\n2) Familias y estudiantes: solo la lista blanca');
 for (const rule of NON_STAFF_WRITE_ALLOWLIST) {
   const exists = writes.some((r) => r.method === rule.method && rule.path.test(samplePath(r.path.replace(/^\/school/, ''))));
   if (!exists) fail(`La regla ${rule.method} ${rule.path} no corresponde a ninguna ruta`);
-  else console.log(`  ✓ ${rule.method.padEnd(6)} ${rule.why}`);
+  else console.log(`  ok    ${rule.method.padEnd(6)} ${rule.why}`);
 }
 for (const blocked of ['POST /classrooms/1/posts', 'POST /divisions', 'POST /subjects', 'PATCH /settings', 'PUT /grades/sheet', 'POST /announcements', 'POST /staff', 'POST /students']) {
   const [method, path] = blocked.split(' ');
@@ -92,14 +92,14 @@ for (const role of ROLE_CATALOG) {
   if ((role.code === RoleCode.TUTOR || role.code === RoleCode.ESTUDIANTE) && role.defaultPermissions.length) fail(`${role.code} no debería tener permisos`);
   const hasPlatformPermission = role.defaultPermissions.some(([e, a]) => PERMISSION_CATALOG.find((p) => p.entity === e && p.action === a)?.group === 'Plataforma');
   if (role.scope === 'SCHOOL' && hasPlatformPermission) fail(`${role.code} (rol de colegio) tiene un permiso de plataforma`);
-  console.log(`  ✓ ${role.code.padEnd(20)} ${role.defaultPermissions.length} permisos por defecto`);
+  console.log(`  ok    ${role.code.padEnd(20)} ${role.defaultPermissions.length} permisos por defecto`);
 }
 
 console.log('\n4) /platform: solo con permiso de plataforma');
 for (const route of routes.filter((r) => r.path.startsWith('/platform'))) {
   if (!route.guards.includes('authenticate') || !hasAuthorize(route)) fail(`${route.method} ${route.path} sin authorize`);
-  else console.log(`  ✓ ${route.method.padEnd(6)} ${route.path}`);
+  else console.log(`  ok    ${route.method.padEnd(6)} ${route.path}`);
 }
 
-console.log(failures ? `\n❌ ${failures} problema(s) de permisos\n` : '\n✅ Permisos OK\n');
+console.log(failures ? `\nERROR: ${failures} problema(s) de permisos\n` : '\nPermisos OK\n');
 sequelize.close().finally(() => process.exit(failures ? 1 : 0));

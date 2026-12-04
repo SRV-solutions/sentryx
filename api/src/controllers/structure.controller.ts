@@ -357,8 +357,8 @@ export const applyGradingMode = asyncHandler(async (req, res) => {
     const academicYearId = (req.body as { academicYearId?: number }).academicYearId ?? session.academicYearId;
     if (!academicYearId) throw badRequest('No hay ciclo lectivo activo.');
     const periods = await GradingPeriod.findAll({ where: { levelId: level.id, academicYearId }, order: [['order', 'ASC']] });
-    // Las notas de cuatrimestre siempre son numéricas: no entran en el patrón.
-    const regular = periods.filter((p) => !p.summaryOf);
+    // Las notas de cuatrimestre siempre son numéricas y la nota final tiene su propio tipo: no entran en el patrón.
+    const regular = periods.filter((p) => !p.summaryOf && !p.isFinal);
     const kinds = kindsForMode(gradingModeOf(level), regular.length);
     const graded = new Set(regular.length ? (await Grade.findAll({ where: { periodId: regular.map((p) => p.id) }, attributes: ['periodId'], group: ['periodId'], raw: true })).map((g) => g.periodId as number) : []);
     let updated = 0;

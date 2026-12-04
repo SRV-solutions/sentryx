@@ -65,7 +65,7 @@ const run = async () => {
   // Deja terminar las notificaciones que se envían en segundo plano.
   await new Promise((r) => setTimeout(r, 3000));
 
-  console.log(`\n✅ Colegio "${SCHOOL_NAME}" creado (link de ingreso: ${env.FRONTEND_URL}/c/${SCHOOL_SLUG}).`);
+  console.log(`\nColegio "${SCHOOL_NAME}" creado (link de ingreso: ${env.FRONTEND_URL}/c/${SCHOOL_SLUG}).`);
   console.log(`   Contraseña de todos los usuarios: ${PASSWORD}\n`);
   console.log('   Un usuario por rol:');
   if (WITH_SUPERADMIN) console.log(`   ${'Superadmin (equipo Sentryx)'.padEnd(28)} ${`superadmin@${DOMAIN}`.padEnd(36)} Consola: colegios, facturación global, reportes y auditoría`);

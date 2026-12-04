@@ -40,7 +40,7 @@ export const DEFAULT_TARGET: AudienceTarget = 'FAMILIES';
 /** Persona elegida en un selector (alumno, familia, colega). name null = todavía no se conoce (edición). */
 export interface Picked { id: number; name: string | null; detail?: string | null }
 
-/** Chips de lo elegido, cada uno con su ✕ para quitarlo. */
+/** Chips de lo elegido, cada uno con su cruz para quitarlo. */
 export const PickedChips = ({ items, onRemove, empty, fallback = 'Persona elegida' }: { items: Picked[]; onRemove: (id: number) => void; empty?: ReactNode; fallback?: string }) =>
   items.length ? (
     <div className="row wrap" style={{ gap: 6 }}>

@@ -575,6 +575,33 @@ const migrations: Array<{
       await syncRbacCatalog();
     },
   },
+  {
+    // Nota final del año como valoración integral: un período que carga la docente (GradingPeriod.isFinal).
+    name: "2026-12-04-final-grade-period",
+    up: async (qi) => {
+      await addColumnIfMissing(qi, "GradingPeriod", "isFinal", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false });
+    },
+  },
+  {
+    // La plataforma ya no escribe emojis: se limpian los textos que generó el sistema (lo que escribió cada persona no se toca).
+    name: "2026-12-04-system-texts-without-emojis",
+    up: async (qi) => {
+      const info = `${String.fromCodePoint(0x2139, 0xfe0f)} `;
+      const clip = "\u{1F4CE} ";
+      const urgent = "\u{1F534} ";
+      const q = (sql: string, replacements: Record<string, unknown>) => qi.sequelize.query(sql, { replacements });
+      // Aviso automático "Fulana sumó a… a la conversación": ahora lleva una marca de texto.
+      await q(`UPDATE "ThreadMessage" SET body = '[i] ' || substr(body, :n) WHERE left(body, :len) = :p`, { p: info, len: info.length, n: info.length + 1 });
+      // Mensajes que eran solo un adjunto: quedan con el nombre del archivo.
+      for (const table of ["ThreadMessage", "ChannelMessage"]) {
+        await q(`UPDATE "${table}" SET body = substr(body, :n) WHERE left(body, :len) = :p`, { p: clip, len: [...clip].length, n: [...clip].length + 1 });
+      }
+      // Avisos de comunicados urgentes.
+      await q(`UPDATE "Notification" SET title = 'URGENTE: ' || substr(title, :n) WHERE left(title, :len) = :p`, { p: urgent, len: [...urgent].length, n: [...urgent].length + 1 });
+      // Mensaje de ejemplo de los colegios demo.
+      await q(`UPDATE "ChannelMessage" SET body = replace(body, :from, :to) WHERE body LIKE :like`, { from: "completas. \u{1F4DA}", to: "completas.", like: "%tienen que estar completas. \u{1F4DA}" });
+    },
+  },
 ];
 
 const run = async () => {
@@ -597,11 +624,11 @@ const run = async () => {
       { replacements: { name: m.name } },
     );
   }
-  console.log("✅ Migraciones al día");
+  console.log("Migraciones al día");
   await sequelize.close();
 };
 
 run().catch((err) => {
-  console.error("❌ Migración fallida:", err);
+  console.error("ERROR: Migración fallida:", err);
   process.exit(1);
 });

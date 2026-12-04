@@ -18,7 +18,7 @@ const start = async () => {
     if (env.isProd) throw new Error('DB_SYNC no está permitido en producción: usá `npm run db:migrate`.');
     // Solo crea tablas faltantes. Nunca borra datos (se eliminó FORCE_SYNC).
     await sequelize.sync();
-    console.log('🛠️  Tablas sincronizadas (modo desarrollo)');
+    console.log('Tablas sincronizadas (modo desarrollo)');
   }
   // Roles y permisos: crea en la base los que falten según constants/roles.ts y constants/permissions.ts.
   await syncRbacCatalog();
@@ -51,7 +51,7 @@ const start = async () => {
   // Comunicados programados: se envían solos cuando llega su hora.
   setInterval(() => sendDueAnnouncements().catch((err) => console.error('[announcements] scheduled', err)), 60_000).unref();
 
-  server.listen(env.PORT, env.HOST, () => console.log(`🚀 Sentryx API en ${env.HOST}:${env.PORT}`));
+  server.listen(env.PORT, env.HOST, () => console.log(`Sentryx API en ${env.HOST}:${env.PORT}`));
 
   const shutdown = () => {
     io?.close();
@@ -63,6 +63,6 @@ const start = async () => {
 };
 
 start().catch((err) => {
-  console.error('❌ No se pudo iniciar el servidor:', err);
+  console.error('ERROR: No se pudo iniciar el servidor:', err);
   process.exit(1);
 });

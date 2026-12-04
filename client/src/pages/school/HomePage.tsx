@@ -79,7 +79,7 @@ const PushBanner = () => {
         onClick={async () => {
           const ok = await enablePush().catch(() => false);
           setState(pushState());
-          toast(ok ? 'Notificaciones activadas ✅' : 'No se pudieron activar las notificaciones', !ok);
+          toast(ok ? 'Notificaciones activadas' : 'No se pudieron activar las notificaciones', !ok);
         }}
       >
         Activar

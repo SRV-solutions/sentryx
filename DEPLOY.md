@@ -134,7 +134,7 @@ Todo queda instalado directo en Ubuntu: Node 22, PostgreSQL, Caddy (HTTPS autom�
 3. Configurá el dominio `app.tudominio.com`.
 4. **Link para cada colegio:** `https://app.tudominio.com/c/<slug>`. Muestra el escudo y el nombre del colegio al ingresar.
 
-⚠️ El plan gratuito de Netlify usa **300 créditos por mes**. Cada deploy consume unos 15 y cada GB transferido 10–20. **Si se agotan, el sitio se pausa** hasta el mes siguiente.
+**Atención:** el plan gratuito de Netlify usa **300 créditos por mes**. Cada deploy consume unos 15 y cada GB transferido 10–20. **Si se agotan, el sitio se pausa** hasta el mes siguiente.
 - La app está optimizada: caché de 1 año, service worker y unos 110 KB en la primera visita. Para 700 familias se estiman 2–4 GB por mes, así que entra en el plan.
 - Igual, hacé deploys agrupados desde una rama `production` (no en cada commit).
 - Si se acerca al límite, pasá a un plan pago o a **Cloudflare Pages**, que no tiene límite de ancho de banda en el plan gratis. Ya está preparado con `client/public/_redirects`.
@@ -151,10 +151,10 @@ Estado del dominio `wearesrv.com` (revisado el 18/10/2026):
 
 | Registro | Valor actual | Estado |
 |---|---|---|
-| MX | `mx1/mx2.hostinger.com` **y** `smtp.google.com` | ⚠️ Mezcla dos proveedores: dejá solo los de Hostinger (o solo Google) para que el correo entrante no se pierda |
-| SPF | `v=spf1 include:_spf.mail.hostinger.com ~all` | ✅ Autoriza a Hostinger |
-| DKIM | `hostingermail-a._domainkey` | ✅ Firmado por Hostinger |
-| DMARC | `v=DMARC1; p=none` | ⚠️ Solo monitorea: cuando los envíos estén estables, pasalo a `p=quarantine` |
+| MX | `mx1/mx2.hostinger.com` **y** `smtp.google.com` | Revisar: mezcla dos proveedores: dejá solo los de Hostinger (o solo Google) para que el correo entrante no se pierda |
+| SPF | `v=spf1 include:_spf.mail.hostinger.com ~all` | Correcto: autoriza a Hostinger |
+| DKIM | `hostingermail-a._domainkey` | Correcto: firmado por Hostinger |
+| DMARC | `v=DMARC1; p=none` | Revisar: solo monitorea: cuando los envíos estén estables, pasalo a `p=quarantine` |
 
 **Opción A: Hostinger (recomendada para empezar, costo 0).** El dominio ya está listo para Hostinger:
 1. En hPanel → *Emails*, creá la casilla `sentryx@wearesrv.com`.

@@ -52,7 +52,7 @@ export const listMySubjects = asyncHandler(async (req, res) => {
           canWriteAttitudinal: canWriteAttitudinal(session, a.divisionId as number),
           periods: levelPeriods.map((p) => {
             const c = completion.loaded.find((x) => x.divisionId === a.divisionId && x.subjectId === a.subjectId && x.periodId === p.id);
-            return { id: p.id, name: p.name, kind: p.kind, closed: !!p.closedAt, loaded: c?.n ?? 0, students: completion.students.get(a.divisionId as number) ?? 0 };
+            return { id: p.id, name: p.name, kind: p.kind, isFinal: !!p.isFinal, closed: !!p.closedAt, loaded: c?.n ?? 0, students: completion.students.get(a.divisionId as number) ?? 0 };
           }),
         };
       })
@@ -90,7 +90,7 @@ export const getGradeSheet = asyncHandler(async (req, res) => {
       division: { id: division.id, name: division.name },
       subject: { id: subject.id, name: subject.name },
       level: { id: division.Level!.id, name: division.Level!.name, type: division.Level!.type, settings: division.Level!.settings },
-      periods: periods.map((p) => ({ id: p.id, name: p.name, groupName: p.groupName, kind: p.kind, closed: !!p.closedAt, published: published.has(p.id), summaryOf: p.summaryOf ?? null })),
+      periods: periods.map((p) => ({ id: p.id, name: p.name, groupName: p.groupName, kind: p.kind, closed: !!p.closedAt, published: published.has(p.id), summaryOf: p.summaryOf ?? null, isFinal: !!p.isFinal })),
       students: enrollments.map((e) => e.Student),
       grades: grades.map((g) => ({
         studentId: g.studentId,

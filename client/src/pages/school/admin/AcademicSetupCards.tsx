@@ -138,7 +138,7 @@ export const GradingSchemeCard = ({ structure: full }: { structure: Structure })
     onError: (e: Error) => setError(e.message),
   });
   const unit = scheme === 'TRIMESTRAL' ? 'Trimestre' : 'Bimestre';
-  const currentCounts = structure.levels.map((l) => `${l.name}: ${structure.periods.filter((p) => p.levelId === l.id).length} períodos`).join(' · ');
+  const currentCounts = structure.levels.map((l) => `${l.name}: ${structure.periods.filter((p) => p.levelId === l.id && !p.summaryOf && !p.isFinal).length} períodos`).join(' · ');
 
   return (
     <>
@@ -219,6 +219,41 @@ export const SummaryPeriodsCard = ({ structure }: { structure: Structure }) => {
         return (
           <div key={l.id} className="row-between wrap">
             <span className="small"><b>{l.name}</b> · {has ? 'con nota de cuatrimestre' : 'solo bimestres'}</span>
+            <button className={`btn btn-sm ${has ? 'btn-ghost' : ''}`} disabled={act.isPending} onClick={() => act.mutate({ levelId: l.id, remove: has })}>{has ? 'Quitar' : 'Agregar'}</button>
+          </div>
+        );
+      })}
+    </section>
+  );
+};
+
+/**
+ * Nota final como valoración integral: agrega al nivel un período «Nota final» que carga la docente en su planilla.
+ * Mientras exista, el boletín muestra esa nota y deja de calcular el promedio.
+ */
+export const FinalGradeCard = ({ structure }: { structure: Structure }) => {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { session } = useSchool();
+  const scoped = new Set(session?.levels.map((l) => l.id) ?? []);
+  const levels = structure.levels.filter((l) => scoped.has(l.id) && structure.periods.some((p) => p.levelId === l.id));
+  const act = useMutation({
+    mutationFn: ({ levelId, remove }: { levelId: number; remove: boolean }) => apiSend(remove ? 'DELETE' : 'POST', '/school/periods/final', { levelId }),
+    onSuccess: (_r, v) => (toast(v.remove ? 'Nota final quitada: la final vuelve a calcularse' : 'Nota final agregada: ya aparece en la planilla de cada docente y en el boletín'), qc.invalidateQueries({ queryKey: ['structure'] })),
+    onError: (e: Error) => toast(e.message, true),
+  });
+  if (!levels.length) return null;
+  return (
+    <section className="card card-pad stack">
+      <div>
+        <h2 className="h3">Nota final a cargo de la docente (valoración integral)</h2>
+        <p className="small muted">La nota final del año no es un promedio: la define cada docente mirando todo el recorrido del alumno. Se carga en la planilla como un período más, «Nota final», y sale como última columna del boletín. El tipo de nota (numérica o conceptual) se elige arriba, en los períodos del ciclo. Se puede quitar mientras no tenga notas cargadas.</p>
+      </div>
+      {levels.map((l) => {
+        const has = structure.periods.some((p) => p.levelId === l.id && p.isFinal);
+        return (
+          <div key={l.id} className="row-between wrap">
+            <span className="small"><b>{l.name}</b> · {has ? 'la carga la docente' : 'se calcula sola (promedio) o no se muestra'}</span>
             <button className={`btn btn-sm ${has ? 'btn-ghost' : ''}`} disabled={act.isPending} onClick={() => act.mutate({ levelId: l.id, remove: has })}>{has ? 'Quitar' : 'Agregar'}</button>
           </div>
         );

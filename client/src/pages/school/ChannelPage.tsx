@@ -126,7 +126,7 @@ export default function ChannelPage() {
     if (!f) return;
     try {
       const up = await uploadFile(f, { purpose: 'MESSAGE' });
-      send.mutate({ body: `📎 ${up.name}`, attachments: [{ fileId: up.fileId }] });
+      send.mutate({ body: up.name, attachments: [{ fileId: up.fileId }] });
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Error al subir', true);
     }
@@ -213,7 +213,7 @@ export default function ChannelPage() {
                 <input type="file" hidden accept="image/*,application/pdf" onChange={(e) => attach(e.target.files?.[0])} />
               </label>
               <button type="button" className="icon-btn" aria-label="Compartir uno de mis archivos" title="Compartir uno de mis archivos" onClick={() => setPicking(true)}><FolderOpen size={20} /></button>
-              <FilePicker open={picking} onClose={() => setPicking(false)} max={1} onPick={(picked) => picked[0] && send.mutate({ body: `📎 ${picked[0].name}`, attachments: [{ fileId: picked[0].fileId }] })} />
+              <FilePicker open={picking} onClose={() => setPicking(false)} max={1} onPick={(picked) => picked[0] && send.mutate({ body: picked[0].name, attachments: [{ fileId: picked[0].fileId }] })} />
             </>
           )}
           <textarea

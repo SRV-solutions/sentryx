@@ -111,7 +111,7 @@ const RecipientsPanel = ({ id, requiresAck, canRemind }: { id: number; requiresA
               {r.ackAt ? <Badge tone="ok">Confirmó</Badge> : r.readAt ? <Badge tone="info">Leído {timeAgo(r.readAt)}</Badge> : <Badge>Sin leer</Badge>}
             </div>
           ))}
-          {!q.data?.length && <div className="list-item muted small">Nadie en esta lista 🎉</div>}
+          {!q.data?.length && <div className="list-item muted small">Nadie en esta lista</div>}
         </div>
       )}
     </section>
@@ -286,7 +286,7 @@ export default function AnnouncementDetailPage() {
   const ack = useMutation({
     mutationFn: () => apiSend('POST', `/school/announcements/${id}/ack`),
     onSuccess: () => {
-      toast('¡Gracias! Confirmaste la lectura ✅');
+      toast('¡Gracias! Confirmaste la lectura');
       qc.invalidateQueries({ queryKey: ['announcement', id] });
       qc.invalidateQueries({ queryKey: ['announcements'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });

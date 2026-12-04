@@ -119,7 +119,7 @@ export const getDivisionStats = asyncHandler(async (req, res) => {
           WHERE g."divisionId" = :id GROUP BY sub.id, sub.name, g."periodId" ORDER BY sub.name`,
         { replacements: { id: divisionId, passing: (level.settings as { passingGrade: number }).passingGrade }, type: QueryTypes.SELECT }
       ),
-      sequelize.query(`SELECT id, name, "groupName", kind, "order", "summaryOf" FROM "GradingPeriod" WHERE "levelId" = :levelId AND "academicYearId" = :year ORDER BY "order"`, {
+      sequelize.query(`SELECT id, name, "groupName", kind, "order", "summaryOf", "isFinal" FROM "GradingPeriod" WHERE "levelId" = :levelId AND "academicYearId" = :year ORDER BY "order"`, {
         replacements: { levelId: division.levelId, year: division.academicYearId },
         type: QueryTypes.SELECT,
       }),

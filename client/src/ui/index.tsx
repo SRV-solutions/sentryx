@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Inbox, Eye, EyeOff } from 'lucide-react';
+import { Inbox, Eye, EyeOff, X } from 'lucide-react';
 import { mediaUrl } from '../lib/api';
 
 /* ---------------- Primitivos ---------------- */
@@ -140,7 +140,7 @@ export const Sheet = ({ open, onClose, title, children, size }: { open: boolean;
         <div className="row-between" style={{ marginBottom: 16 }}>
           <h2 className="h2">{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Cerrar">
-            ✕
+            <X size={18} />
           </button>
         </div>
         {children}

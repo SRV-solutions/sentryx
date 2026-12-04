@@ -60,7 +60,7 @@ export const StudentsAdminTab = () => {
       const n = r.guardiansLinked ?? 0;
       // En Secundario la cuenta del estudiante se crea sola (sus credenciales vienen junto a las de la familia).
       const acc = r.studentAccount;
-      toast(`Alumno cargado con ${n} familiar${n === 1 ? '' : 'es'} ✅${acc?.status === 'created' ? ' · cuenta de estudiante creada' : acc?.status === 'skipped' ? ` · no se creó su cuenta de estudiante${acc.reason ? `: ${acc.reason}` : ''}` : ''}`, acc?.status === 'skipped');
+      toast(`Alumno cargado con ${n} familiar${n === 1 ? '' : 'es'}${acc?.status === 'created' ? ' · cuenta de estudiante creada' : acc?.status === 'skipped' ? ` · no se creó su cuenta de estudiante${acc.reason ? `: ${acc.reason}` : ''}` : ''}`, acc?.status === 'skipped');
       setCreds(r.credentials);
       setSubmitError('');
       setShowErrors(false);

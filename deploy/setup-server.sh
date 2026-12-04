@@ -44,7 +44,7 @@ if [ ! -f "$APP_DIR/api/.env" ]; then
   sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -hex 32)|" "$APP_DIR/api/.env"
   sed -i "s|^REALTIME_SECRET=.*|REALTIME_SECRET=$(openssl rand -hex 32)|" "$APP_DIR/api/.env"
   chown sentryx:sentryx "$APP_DIR/api/.env" && chmod 600 "$APP_DIR/api/.env"
-  echo "   ⚠️  Completá el resto de $APP_DIR/api/.env (R2, email, push, dominios) antes de usar en producción."
+  echo "   ATENCIÓN: Completá el resto de $APP_DIR/api/.env (R2, email, push, dominios) antes de usar en producción."
 fi
 
 echo "==> Servicios systemd"
@@ -61,7 +61,7 @@ ufw allow OpenSSH && ufw allow 80 && ufw allow 443 && ufw --force enable
 dpkg-reconfigure -f noninteractive unattended-upgrades
 
 echo
-echo "✅ Listo. Verificá:"
+echo "Listo. Verificá:"
 echo "   curl https://${API_DOMAIN}/health      (API)"
 echo "   curl https://${RT_DOMAIN}/health       (tiempo real)"
 echo "   journalctl -u sentryx-api -f           (logs)"

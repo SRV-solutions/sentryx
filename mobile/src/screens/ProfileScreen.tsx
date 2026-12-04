@@ -24,7 +24,7 @@ export default function ProfileScreen() {
       const r = await apiSend<{ token?: string }>('PUT', '/users/change-password', { currentPassword: current, newPassword: next });
       if (r?.token) await replaceToken(r.token);
       setCurrent(''); setNext(''); setConfirm('');
-      toast('Contraseña actualizada ✅');
+      toast('Contraseña actualizada');
     } catch (e) {
       setError((e as Error).message);
     } finally {

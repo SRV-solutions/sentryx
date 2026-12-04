@@ -6,10 +6,10 @@ import { apiGet, apiSend } from '../../../lib/api';
 import { useSchool } from '../../../school/SchoolContext';
 import { Badge, Card, ErrorBox, Skeleton, useToast, Chips, Field } from '../../../ui';
 import { GRADING_MODE_LABELS, type GradingMode, type Structure, type Level, type PeriodKind } from '../../../school/types';
-import { GradingSchemeCard, SummaryPeriodsCard } from './AcademicSetupCards';
+import { FinalGradeCard, GradingSchemeCard, SummaryPeriodsCard } from './AcademicSetupCards';
 
 const MODE_HELP: Record<GradingMode, string> = {
-  NUMERIC: 'Todos los períodos con nota numérica (ej: 1 a 10). La final anual es el promedio.',
+  NUMERIC: 'Todos los períodos con nota numérica (ej: 1 a 10). La final anual es el promedio, salvo que actives más abajo la nota final a cargo de la docente.',
   CONCEPTUAL: 'Todos los períodos con la escala de palabras del nivel (ej: Sobresaliente … Insuficiente). Sin promedio.',
   NARRATIVE: 'Cada período es un informe escrito por materia o por sala (Inicial).',
   MIXED: 'Esquema clásico de Secundario: 1º y 3º bimestre conceptual, 2º y 4º numérico (más la nota de cuatrimestre, si la agregás).',
@@ -98,14 +98,20 @@ export const GradingTab = () => {
           {periods.map((p) => (
             <div key={p.id} className="list-item wrap">
               <div className="grow" style={{ minWidth: 140 }}>
-                <div className="h3">{p.name} {p.summaryOf && <Badge tone="warn">Nota de cuatrimestre</Badge>}</div>
+                <div className="h3">{p.name} {p.summaryOf && <Badge tone="warn">Nota de cuatrimestre</Badge>}{p.isFinal && <Badge tone="warn">Nota final · la carga la docente</Badge>}</div>
                 <div className="xs muted">{p.groupName}{p.closedAt && ' · Cerrado'}</div>
               </div>
               <select className="select" style={{ width: 170 }} value={p.kind} disabled={!!p.summaryOf} onChange={(e) => updatePeriod.mutate({ id: p.id, kind: e.target.value as PeriodKind })} aria-label="Tipo de nota">
                 {(Object.keys(KIND_LABELS) as PeriodKind[]).map((k) => <option key={k} value={k}>{KIND_LABELS[k]}</option>)}
               </select>
-              <input type="date" className="input" style={{ width: 160 }} value={p.startDate ?? ''} onChange={(e) => updatePeriod.mutate({ id: p.id, startDate: e.target.value || null })} aria-label="Inicio" />
-              <input type="date" className="input" style={{ width: 160 }} value={p.endDate ?? ''} onChange={(e) => updatePeriod.mutate({ id: p.id, endDate: e.target.value || null })} aria-label="Fin" />
+              {p.isFinal ? (
+                <span className="xs muted" style={{ width: 328 }}>Sin fechas: es la valoración del año entero.</span>
+              ) : (
+                <>
+                  <input type="date" className="input" style={{ width: 160 }} value={p.startDate ?? ''} onChange={(e) => updatePeriod.mutate({ id: p.id, startDate: e.target.value || null })} aria-label="Inicio" />
+                  <input type="date" className="input" style={{ width: 160 }} value={p.endDate ?? ''} onChange={(e) => updatePeriod.mutate({ id: p.id, endDate: e.target.value || null })} aria-label="Fin" />
+                </>
+              )}
             </div>
           ))}
           {!periods.length && <div className="list-item small muted">Este nivel todavía no tiene períodos en el ciclo actual: aplicá un esquema abajo.</div>}
@@ -114,6 +120,7 @@ export const GradingTab = () => {
 
       <GradingSchemeCard structure={s.data} />
       <SummaryPeriodsCard structure={s.data} />
+      <FinalGradeCard structure={s.data} />
     </div>
   );
 };

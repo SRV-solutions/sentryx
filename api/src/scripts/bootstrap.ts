@@ -48,13 +48,13 @@ const run = async () => {
   }
   await reconcileAccess(school.id);
 
-  console.log(`\n✅ Escuela "${name}" creada (id ${school.id}) con niveles ${levels.join(', ')} y ciclo ${year}.`);
+  console.log(`\nEscuela "${name}" creada (id ${school.id}) con niveles ${levels.join(', ')} y ciclo ${year}.`);
   console.log(`   Representante Legal: ${email}`);
   console.log(tempPassword ? `   Contraseña temporal (se muestra UNA vez): ${tempPassword}\n` : '   (el usuario ya existía: conserva su contraseña)\n');
   await M.sequelize.close();
 };
 
 run().catch((err) => {
-  console.error('❌', err.message ?? err);
+  console.error('ERROR:', err.message ?? err);
   process.exit(1);
 });

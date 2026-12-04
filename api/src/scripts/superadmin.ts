@@ -28,7 +28,7 @@ const run = async () => {
   if (process.argv.includes('--remove')) {
     if (!user) throw new Error('No existe esa cuenta.');
     await revokePlatformRole(user.id, RoleCode.SUPERADMIN);
-    console.log(`✅ ${email} ya no es superadmin.`);
+    console.log(`${email} ya no es superadmin.`);
     return M.sequelize.close();
   }
 
@@ -50,12 +50,12 @@ const run = async () => {
     });
   }
   await grantPlatformRole(user.id, RoleCode.SUPERADMIN);
-  console.log(`\n✅ ${email} es superadmin de Sentryx.`);
+  console.log(`\n${email} es superadmin de Sentryx.`);
   if (temporaryPassword) console.log(`   Contraseña temporal (se muestra UNA vez): ${temporaryPassword}\n`);
   await M.sequelize.close();
 };
 
 run().catch((err) => {
-  console.error('❌', err.message ?? err);
+  console.error('ERROR:', err.message ?? err);
   process.exit(1);
 });

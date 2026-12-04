@@ -31,7 +31,7 @@ export const dispatchAnnouncement = async (a: Announcement, session: SchoolSessi
 
   notify({
     userIds: [...recipients.keys()],
-    title: `${a.priority === 'URGENT' ? '🔴 ' : ''}${a.title}`,
+    title: `${a.priority === 'URGENT' ? 'URGENTE: ' : ''}${a.title}`,
     message: a.body.slice(0, 160),
     type: 'announcement',
     link: `/comunicados/${a.id}`,

@@ -50,7 +50,7 @@ export default function AttendancePage() {
         records: Object.entries(rows).map(([studentId, r]) => ({ studentId: Number(studentId), status: r.status, justified: r.justified })),
       }),
     onSuccess: () => {
-      toast('Asistencia guardada ✅');
+      toast('Asistencia guardada');
       qc.invalidateQueries({ queryKey: ['attendance-today'] });
       qc.invalidateQueries({ queryKey: ['attendance-day', divisionId, date] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });

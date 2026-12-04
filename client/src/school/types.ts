@@ -113,7 +113,7 @@ export interface Level { id: number; type: LevelType; name: string; settings: Le
 export interface Division { id: number; name: string; levelId: number; gradeYear?: number; shift?: string | null; studentCount?: string | number; TeachingAssignments?: Assignment[] }
 export interface Subject { id: number; name: string; levelId: number; code?: string | null; gradeYear?: number | null }
 export interface Assignment { id: number; divisionId: number; subjectId: number; teacherId: number; Teacher?: PersonLite }
-export interface Period { id: number; name: string; groupName: string | null; kind: PeriodKind; order?: number; levelId?: number; closed?: boolean; closedAt?: string | null; published?: boolean; startDate?: string | null; endDate?: string | null; /** Nota de cierre del grupo (ej: "1º Cuatrimestre"). */ summaryOf?: string | null }
+export interface Period { id: number; name: string; groupName: string | null; kind: PeriodKind; order?: number; levelId?: number; closed?: boolean; closedAt?: string | null; published?: boolean; startDate?: string | null; endDate?: string | null; /** Nota de cierre del grupo (ej: "1º Cuatrimestre"). */ summaryOf?: string | null; /** Nota final del año que carga la docente (valoración integral, no promedio). */ isFinal?: boolean }
 export interface PersonLite { id: number; firstName: string; lastName: string; avatar?: string | null; photoUrl?: string | null }
 
 export interface Structure { levels: Level[]; years: Array<{ id: number; year: number; isCurrent: boolean }>; divisions: Division[]; subjects: Subject[]; periods: Period[] }
@@ -157,7 +157,9 @@ export interface ReportCard {
   division: { id: number; name: string; shift?: string | null; gradeYear?: number };
   level: { id: number; name: string; type: LevelType; settings: LevelSettings };
   periods: Period[];
-  rows: Array<{ subjectId: number; subject: string; grades: Record<number, GradeValue>; final: number | null; finalApproved: boolean | null; ppi?: boolean; indicators?: IndicatorRow[] }>;
+  rows: Array<{ subjectId: number; subject: string; grades: Record<number, GradeValue>; /** Promedio calculado o, con nota final a cargo de la docente, esa valoración (numérica o conceptual). */ final: number | string | null; finalApproved: boolean | null; ppi?: boolean; indicators?: IndicatorRow[] }>;
+  /** MANUAL: el nivel tiene un período «Nota final» que carga la docente; AVERAGE: la final se calcula. */
+  finalMode?: 'MANUAL' | 'AVERAGE';
   /** Áreas que no son de una materia (convivencia, trabajo en el aula), con sus criterios. */
   attitudinal?: Array<IndicatorRow & { indicators: IndicatorRow[] }>;
   /** Aspectos generales del alumno: clave del campo → respuesta. */

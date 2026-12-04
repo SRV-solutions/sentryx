@@ -30,15 +30,15 @@ const DKIM_SELECTORS = ['resend._domainkey', 'hostingermail1._domainkey', 'hosti
 const checkDns = async (domain: string) => {
   console.log(`\nDNS de ${domain}`);
   const spf = (await txtRecords(domain)).filter((r) => r.startsWith('v=spf1'));
-  console.log(spf.length === 1 ? `  ✓ SPF: ${spf[0]}` : spf.length > 1 ? `  ✗ Hay ${spf.length} registros SPF: tiene que haber UNO solo (unilos en un registro).` : '  ✗ Falta el registro SPF (TXT "v=spf1 …").');
+  console.log(spf.length === 1 ? `  ok    SPF: ${spf[0]}` : spf.length > 1 ? `  FALLA Hay ${spf.length} registros SPF: tiene que haber UNO solo (unilos en un registro).` : '  FALLA Falta el registro SPF (TXT "v=spf1 …").');
   const dmarc = (await txtRecords(`_dmarc.${domain}`)).filter((r) => r.startsWith('v=DMARC1'));
-  console.log(dmarc.length ? `  ✓ DMARC: ${dmarc[0]}` : '  ✗ Falta DMARC (TXT en _dmarc, ej: "v=DMARC1; p=none; rua=mailto:dmarc@' + domain + '").');
+  console.log(dmarc.length ? `  ok    DMARC: ${dmarc[0]}` : '  FALLA Falta DMARC (TXT en _dmarc, ej: "v=DMARC1; p=none; rua=mailto:dmarc@' + domain + '").');
   const foundDkim: string[] = [];
   for (const selector of DKIM_SELECTORS) {
     const records = [...(await txtRecords(`${selector}.${domain}`)), ...(await dns.resolveCname(`${selector}.${domain}`).catch(() => []))];
     if (records.length) foundDkim.push(selector);
   }
-  console.log(foundDkim.length ? `  ✓ DKIM encontrado en: ${foundDkim.join(', ')}` : '  ? No encontré DKIM con los selectores habituales: verificá en el panel de tu proveedor que el dominio figure como "verificado".');
+  console.log(foundDkim.length ? `  ok    DKIM encontrado en: ${foundDkim.join(', ')}` : '  ? No encontré DKIM con los selectores habituales: verificá en el panel de tu proveedor que el dominio figure como "verificado".');
 };
 
 const run = async () => {
@@ -51,9 +51,9 @@ const run = async () => {
 
   try {
     await transporter.verify();
-    console.log('  ✓ Conexión y credenciales SMTP correctas');
+    console.log('  ok    Conexión y credenciales SMTP correctas');
   } catch (err) {
-    console.log(`  ✗ No se pudo conectar o autenticar: ${(err as Error).message}`);
+    console.log(`  FALLA No se pudo conectar o autenticar: ${(err as Error).message}`);
     process.exitCode = 1;
   }
 
@@ -64,11 +64,11 @@ const run = async () => {
       to,
       subject: 'Prueba de email de Sentryx',
       html: brandEmail({
-        title: 'Funciona 🎉',
+        title: 'Funciona',
         paragraphs: ['Si estás leyendo esto, Sentryx ya puede enviar emails (bienvenidas, recupero de contraseña y avisos).', `Enviado desde ${from}.`],
       }),
     });
-    console.log(`\n✓ Email de prueba enviado a ${to}. Revisá también la carpeta de spam: si cae ahí, falta SPF/DKIM/DMARC.`);
+    console.log(`\nOK: Email de prueba enviado a ${to}. Revisá también la carpeta de spam: si cae ahí, falta SPF/DKIM/DMARC.`);
   } else if (!to) {
     console.log('\n(Agregá --to tu@email.com para enviar un email de prueba.)');
   }
@@ -76,6 +76,6 @@ const run = async () => {
 };
 
 run().catch((err) => {
-  console.error('❌', err.message ?? err);
+  console.error('ERROR:', err.message ?? err);
   process.exit(1);
 });

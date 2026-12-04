@@ -35,7 +35,7 @@ const ResultView = ({ attempt }: { attempt: Attempt }) => (
             <div className="row" style={{ gap: 6 }}>{ok ? <Check size={18} color="var(--ok)" /> : <X size={18} color="var(--danger)" />}<b className="small">{r.text}</b></div>
             {r.options.map((o, j) => (
               <div key={j} className="small" style={{ paddingLeft: 24, color: o.correct ? 'var(--ok)' : j === r.chosen ? 'var(--danger)' : undefined, fontWeight: o.correct || j === r.chosen ? 700 : 400 }}>
-                {o.correct ? '✓ ' : j === r.chosen ? '✗ ' : '· '}{o.text}{j === r.chosen ? ' (tu respuesta)' : ''}
+                {o.correct ? <Check size={13} className="inline-icon" /> : j === r.chosen ? <X size={13} className="inline-icon" /> : '·'} {o.text}{j === r.chosen ? ' (tu respuesta)' : ''}
               </div>
             ))}
           </div>

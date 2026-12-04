@@ -75,6 +75,8 @@ img { max-width: 100%; display: block; }
   background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
 }
+/* En pantallas táctiles la barra va opaca: el desenfoque se recalcula en cada cuadro del scroll y traba los celulares modestos. */
+@media (pointer: coarse) { .topbar { background: var(--bg); backdrop-filter: none; } }
 .topbar-title { font-weight: 900; font-size: 17px; letter-spacing: -0.01em; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .page { width: 100%; max-width: 1080px; margin: 0 auto; padding: 16px 16px calc(var(--nav-h) + 24px + env(safe-area-inset-bottom)); }
 .page-narrow { max-width: 720px; }
@@ -300,9 +302,14 @@ a.list-item:hover { background: var(--surface-2); }
 .hide-mobile { display: none; }
 @media (min-width: 900px) { .hide-mobile { display: initial; } .hide-desktop { display: none !important; } }
 
+/* Íconos chicos dentro de un texto o de un chip (candado de período cerrado, tilde de publicado…) */
+.inline-icon { vertical-align: -2px; flex-shrink: 0; }
+.chip-icon { vertical-align: -1px; margin-left: 5px; flex-shrink: 0; }
+
 /* Boletín imprimible */
 @media print {
-  .sidebar, .bottom-nav, .topbar, .no-print, .toast-wrap, .fab { display: none !important; }
+  /* Tampoco el tutorial guiado: si estaba abierto, tapaba el documento al imprimir. */
+  .sidebar, .bottom-nav, .topbar, .no-print, .toast-wrap, .fab, .tour-layer { display: none !important; }
   html, body { background: #fff !important; color: #000 !important; }
   /* En tema oscuro el navegador pinta de negro los márgenes de la hoja: al imprimir siempre va en claro. */
   :root { color-scheme: light !important; }
@@ -421,7 +428,11 @@ body { overflow-wrap: break-word; }
 @keyframes solvix-jump { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-12px) rotate(3deg); } }
 @keyframes solvix-cheer-r { from { transform: rotate(-165deg); } to { transform: rotate(-135deg); } }
 @keyframes solvix-cheer-l { from { transform: rotate(165deg); } to { transform: rotate(135deg); } }
-@media (prefers-reduced-motion: reduce) { .solvix * { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+  .solvix * { animation: none !important; }
+  /* Quien pidió menos movimiento en su dispositivo: sin transiciones ni animaciones (el indicador de carga sigue girando). */
+  *:not(.spinner), *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
 
 /* ---------- Tutorial: foco sobre el elemento y globo de SOLVIX ---------- */
 .tour-layer { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
@@ -462,6 +473,8 @@ body { overflow-wrap: break-word; }
 .rc-table th { background: #f1f1f6; font-weight: 700; font-size: 11.5px; color: #26235c; }
 .rc-table .rc-center { text-align: center; white-space: nowrap; }
 .rc-area td { background: #f7f7fa; font-weight: 700; }
+/* Columna de la nota final que carga la docente: apenas más marcada que los períodos. */
+.rc-table th.rc-final, .rc-area td.rc-final { background: #e6e6ef; font-weight: 800; }
 .rc-area-name { display: flex; justify-content: space-between; gap: 10px; text-transform: uppercase; font-size: 11.5px; }
 .rc-ppi { font-weight: 500; text-transform: none; white-space: nowrap; }
 .rc-indicator td:first-child { padding-left: 18px; color: #222; }
@@ -469,6 +482,8 @@ body { overflow-wrap: break-word; }
 /* El título de una sección no queda solo al pie de la hoja, ni un área separada de sus criterios. */
 .rc-section-title, .rc-inst-title { break-after: avoid; }
 .rc-table thead { break-after: avoid; }
+/* Las firmas y el pie no quedan solos en una hoja: se llevan con ellos el bloque anterior. */
+.rc-signatures, .rc-foot { break-before: avoid; }
 .rc-scale { margin-top: 18px; }
 .rc-blank td { height: 34px; }
 .rc-general { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

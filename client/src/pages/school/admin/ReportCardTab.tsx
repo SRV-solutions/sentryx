@@ -48,7 +48,7 @@ const sampleCard = (t: TemplateData, periods: Period[], config: ReportCardConfig
   const value = (i: number, j: number, p: Period) =>
     p.kind === 'NUMERIC' ? { numericValue: Math.min(s.numericMax, 6 + ((i * 3 + j * 2) % 5)), conceptualValue: null } : { numericValue: null, conceptualValue: s.conceptualScale[(i + j) % Math.min(2, s.conceptualScale.length)] ?? null };
   // En la vista previa se muestran cargados los dos primeros períodos, como a mitad de año.
-  const loaded = periods.filter((p) => !p.summaryOf).slice(0, 2);
+  const loaded = periods.filter((p) => !p.summaryOf && !p.isFinal).slice(0, 2);
   const cells = (i: number) => Object.fromEntries(loaded.map((p, j) => [p.id, value(i, j, p)]));
   const subjects = t.subjects.filter((x) => x.gradeYear === null || x.gradeYear === gy).slice(0, 6);
   const rows = (subjects.length ? subjects : [{ id: -1, name: 'Área de ejemplo', gradeYear: null }]).map((sub, i) => ({
@@ -68,6 +68,7 @@ const sampleCard = (t: TemplateData, periods: Period[], config: ReportCardConfig
     division: { id: 0, name: t.divisions.find((d) => d.gradeYear === gy)?.name ?? `${yearName(t.level, gy)} A`, shift: 'Mañana', gradeYear: gy },
     level: { id: t.level.id, name: t.level.name, type: t.level.type, settings: s },
     periods,
+    finalMode: periods.some((p) => p.isFinal) ? 'MANUAL' : 'AVERAGE',
     rows,
     attitudinal: config.attitudinal.enabled ? areas.map((a, i) => ({ id: a.id, text: a.text, grades: cells(i + 2), indicators: t.indicators.filter((x) => x.parentId === a.id).map((x, k) => ({ id: x.id, text: x.text, grades: cells(i + k) })) })) : [],
     general: Object.fromEntries(config.general.fields.map((f) => [f.key, f.type === 'YESNO' ? 'No' : ''])),
@@ -214,6 +215,8 @@ export const ReportCardTab = () => {
   const patch = (p: Partial<ReportCardConfig>) => setForm({ ...form, ...p });
   const periods = s.data.periods.filter((p) => p.levelId === level.id);
   const numericLevel = periods.some((p) => p.kind === 'NUMERIC');
+  /** El nivel cierra el año con una nota final que carga la docente (Calificaciones). */
+  const manualFinal = periods.some((p) => p.isFinal);
   const num = (v: string) => (v === '' ? 0 : Number(v));
   const school = session ? { name: session.school.name, cue: null, address: null, logoUrl: session.school.logoUrl } : undefined;
 
@@ -267,7 +270,14 @@ export const ReportCardTab = () => {
               {data.undatedPeriods === 1 ? 'Hay 1 período sin fechas' : `Hay ${data.undatedPeriods} períodos sin fechas`} de inicio y fin: en esos la fila de inasistencias sale en blanco, para completar a mano. Las fechas se cargan en Administración → Calificaciones (lo hace la conducción).
             </div>
           )}
-          <Toggle label="Columna de nota final" hint="promedio de las notas numéricas (o de las notas de cuatrimestre)" checked={form.finalColumn} onChange={(finalColumn) => patch({ finalColumn })} />
+          {manualFinal ? (
+            <div className="alert alert-info small"><b>Nota final:</b> en este nivel la carga la docente como valoración integral. Sale siempre como última columna del boletín, sin promedio calculado.</div>
+          ) : (
+            <>
+              <Toggle label="Columna de nota final calculada" hint="promedio de las notas numéricas (o de las notas de cuatrimestre)" checked={form.finalColumn} onChange={(finalColumn) => patch({ finalColumn })} />
+              <p className="xs muted" style={{ margin: 0 }}>Si en tu jurisdicción la nota final es una valoración integral del docente y no un promedio, activá «Nota final a cargo de la docente» en Administración → Calificaciones (lo hace la conducción): se carga en la planilla y sale como última columna.</p>
+            </>
+          )}
           <Toggle label="Observaciones de los docentes" checked={form.observations} onChange={(observations) => patch({ observations })} />
           <Toggle label="Cuadros de ingreso, egreso y cambios de escuela" hint="en blanco, para completar a mano" checked={form.entryExit} onChange={(entryExit) => patch({ entryExit })} />
         </div>

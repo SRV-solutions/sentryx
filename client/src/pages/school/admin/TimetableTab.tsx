@@ -82,7 +82,7 @@ export const TimetableTab = () => {
             <div className="row wrap" style={{ gap: 4 }}>
               {preview.map((p, i) => (
                 <span key={i} className={`badge ${p.kind === 'break' ? 'badge-warn' : ''}`}>
-                  {p.kind === 'break' ? `☕ ${p.label}` : `Módulo ${++n}`} {p.from}–{p.to}
+                  {p.kind === 'break' ? <><Coffee size={12} className="inline-icon" /> {p.label}</> : `Módulo ${++n}`} {p.from}–{p.to}
                 </span>
               ))}
             </div>

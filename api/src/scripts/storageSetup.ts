@@ -14,7 +14,7 @@ import { presignUpload } from '../config/s3';
 import { env } from '../config/env';
 import { s3 } from '../config/s3';
 
-const step = (ok: boolean, message: string) => console.log(`  ${ok ? '✓' : '✗'} ${message}`);
+const step = (ok: boolean, message: string) => console.log(`  ${ok ? 'ok   ' : 'FALLA'} ${message}`);
 
 const run = async () => {
   console.log('Almacenamiento');
@@ -24,7 +24,7 @@ const run = async () => {
   console.log(`  Backups   : ${env.backupBucket ?? '(sin configurar: R2_BACKUP_BUCKET)'}`);
   console.log(`  Reportes  : ${env.reportsBucket ?? '(sin configurar: R2_REPORTS_BUCKET — los reportes van solo con texto)'}`);
   if (!env.filesBucket || !env.storage.accessKeyId) {
-    console.log('\n✗ Falta configurar R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY y R2_BUCKET en el .env (ver DEPLOY.md, sección R2).');
+    console.log('\nFALTA: Falta configurar R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY y R2_BUCKET en el .env (ver DEPLOY.md, sección R2).');
     process.exit(1);
   }
 
@@ -71,10 +71,10 @@ const run = async () => {
   step(okPut.ok, 'Subida con URL firmada (como desde el navegador)');
   step(!tooBig?.ok, 'Rechaza un archivo más grande que el declarado');
   if (!okPut.ok || tooBig?.ok) process.exitCode = 1;
-  console.log('\n✅ Almacenamiento listo: los docentes ya pueden subir materiales y adjuntos.');
+  console.log('\nAlmacenamiento listo: los docentes ya pueden subir materiales y adjuntos.');
 };
 
 run().catch((err) => {
-  console.error('❌', err.message ?? err);
+  console.error('ERROR:', err.message ?? err);
   process.exit(1);
 });

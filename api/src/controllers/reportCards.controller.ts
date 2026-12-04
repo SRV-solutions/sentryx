@@ -50,7 +50,7 @@ export const getTemplate = asyncHandler(async (req, res) => {
       : [],
     // Sin fechas no se puede saber a qué período corresponde cada falta: el editor lo avisa.
     session.academicYearId
-      ? GradingPeriod.count({ where: { levelId: level.id, academicYearId: session.academicYearId, summaryOf: null, [Op.or]: [{ startDate: null }, { endDate: null }] } })
+      ? GradingPeriod.count({ where: { levelId: level.id, academicYearId: session.academicYearId, summaryOf: null, isFinal: false, [Op.or]: [{ startDate: null }, { endDate: null }] } })
       : 0,
   ]);
   res.json({
@@ -170,7 +170,7 @@ export const getIndicatorSheet = asyncHandler(async (req, res) => {
     level: { id: level.id, name: level.name, type: level.type, settings: level.settings },
     title: subject ? subject.name : template.config.attitudinal.title,
     bands: template.config.bands,
-    periods: periods.filter((p) => !p.summaryOf).map((p) => ({ id: p.id, name: p.name, groupName: p.groupName, kind: p.kind, closed: !!p.closedAt, published: published.has(p.id) })),
+    periods: periods.filter((p) => !p.summaryOf && !p.isFinal).map((p) => ({ id: p.id, name: p.name, groupName: p.groupName, kind: p.kind, closed: !!p.closedAt, published: published.has(p.id) })),
     students: enrollments.map((e) => e.Student),
     indicators: indicators.map((i) => ({ id: i.id, text: i.text, parentId: i.parentId, isArea: i.subjectId === null && i.parentId === null })),
     grades: grades.map((g) => ({ indicatorId: g.indicatorId, studentId: g.studentId, periodId: g.periodId, numericValue: g.numericValue, conceptualValue: g.conceptualValue })),
@@ -188,7 +188,7 @@ export const saveIndicatorSheet = asyncHandler(async (req, res) => {
     throw forbidden(subjectId ? 'No dictás esta materia en este curso.' : 'Las valoraciones las cargan los docentes del curso y la conducción.');
   const { division, level, indicators } = await sheetContext(session, divisionId, subjectId);
   const period = await GradingPeriod.findOne({ where: { id: periodId, schoolId: session.schoolId } });
-  if (!period || period.levelId !== division.levelId || period.summaryOf) throw badRequest('Período inválido para este curso.');
+  if (!period || period.levelId !== division.levelId || period.summaryOf || period.isFinal) throw badRequest('Período inválido para este curso.');
   if (period.closedAt && !session.can(Entity.GRADES, Action.UPDATE_ANY)) throw forbidden('El período está cerrado. Pedile a dirección que lo reabra.');
 
   const allowed = new Set(indicators.map((i) => i.id));

@@ -4,6 +4,9 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, InfiniteData }
 import { ArrowLeft, Send, UserPlus, Paperclip, Lock, Users, ChevronRight, CheckCheck, Reply } from 'lucide-react';
 import { apiGet, apiSend, uploadFile } from '../../lib/api';
 import { FolderOpen } from 'lucide-react';
+
+/** Marca de los avisos automáticos de la conversación ("Fulana sumó a…"): la pone el servidor al crearlos. */
+const SYSTEM_PREFIX = '[i] ';
 import { FilePicker } from '../../school/FilePicker';
 import { uploadLimitLabel } from '../../school/plans';
 import { useAuth } from '../../context/AuthContext';
@@ -103,7 +106,7 @@ export default function ThreadPage() {
     if (!f) return;
     try {
       const up = await uploadFile(f, { purpose: 'MESSAGE' });
-      send.mutate({ body: `📎 ${up.name}`, attachments: [{ fileId: up.fileId }] });
+      send.mutate({ body: up.name, attachments: [{ fileId: up.fileId }] });
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Error al subir', true);
     }
@@ -175,7 +178,7 @@ export default function ThreadPage() {
           const day = fmtDate(m.createdAt, { weekday: 'long', day: 'numeric', month: 'long' });
           const showDay = day !== lastDay;
           lastDay = day;
-          const system = m.body.startsWith('ℹ️');
+          const system = m.body.startsWith(SYSTEM_PREFIX);
           return (
             <div key={m.id} style={{ display: 'contents' }}>
               {showDay && <div className="bubble bubble-system">{day}</div>}
@@ -189,7 +192,7 @@ export default function ThreadPage() {
                     {byId.get(m.senderId)!.firstName} {byId.get(m.senderId)!.lastName} · {byId.get(m.senderId)!.roleLabel}
                   </button>
                 )}
-                {m.body}
+                {system ? m.body.slice(SYSTEM_PREFIX.length) : m.body}
                 {m.attachments?.map((a) => (
                   <a key={a.url} href={a.url} target="_blank" rel="noreferrer" style={{ display: 'block', color: 'inherit', textDecoration: 'underline', marginTop: 6 }}>
                     <Paperclip size={12} /> {a.name}
@@ -214,7 +217,7 @@ export default function ThreadPage() {
                 <input type="file" hidden accept="image/*,application/pdf" onChange={(e) => attach(e.target.files?.[0])} />
               </label>
               <button type="button" className="icon-btn" aria-label="Compartir uno de mis archivos" title="Compartir uno de mis archivos" onClick={() => setPicking(true)}><FolderOpen size={20} /></button>
-              <FilePicker open={picking} onClose={() => setPicking(false)} max={1} onPick={(picked) => picked[0] && send.mutate({ body: `📎 ${picked[0].name}`, attachments: [{ fileId: picked[0].fileId }] })} />
+              <FilePicker open={picking} onClose={() => setPicking(false)} max={1} onPick={(picked) => picked[0] && send.mutate({ body: picked[0].name, attachments: [{ fileId: picked[0].fileId }] })} />
             </>
           )}
           <textarea

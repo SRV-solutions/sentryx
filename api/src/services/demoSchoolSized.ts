@@ -2,7 +2,8 @@
  * Colegio de demostración A MEDIDA (consola → Colegios → Colegio demo): se elige cuántos años y cuántos cursos
  * tiene cada nivel, cuántos alumnos por curso y cuántos familiares por alumno. Arma solo las materias de cada
  * año y los docentes que hacen falta (maestra de grado y especiales en Inicial y Primario; uno o más por materia
- * en Secundario), para que la Facturación del demo muestre cuánto pagaría ese colegio por mes.
+ * en Secundario), para que la Facturación del demo muestre cuánto pagaría ese colegio por mes. Cada nivel sale
+ * con su boletín de ejemplo ya cargado y con un diseño distinto (services/demoReportCards.ts).
  *
  * `planDemoSchool` es puro: calcula todo sin tocar la base (lo usa el formulario para mostrar los totales antes
  * de crear). `createSizedDemoSchool` lo ejecuta por lotes. Todos los datos son ficticios: emails
@@ -12,7 +13,7 @@ import bcrypt from 'bcrypt';
 import { QueryTypes } from 'sequelize';
 import * as M from '../models';
 import { createSchool } from './schoolSetup';
-import { suggestRanges } from './academicSetup';
+import { addDemoReportCards, demoEarlierSchoolDays, demoGrade, demoPublishedPeriods, setupDemoGrading } from './demoReportCards';
 import { evaluateAlerts } from './alerts';
 import { LevelType, LEVEL_TYPES } from '../constants/school';
 import { RoleCode, SchoolRole } from '../constants/roles';
@@ -336,6 +337,10 @@ const bulk = async <T,>(model: { bulkCreate: (rows: never[], opts?: object) => P
   for (let i = 0; i < rows.length; i += CHUNK) out.push(...(await model.bulkCreate(rows.slice(i, i + CHUNK) as never[])));
   return out;
 };
+/** Lo mismo para las tablas grandes cuyas filas no se vuelven a usar (notas, asistencia): no trae de vuelta lo insertado. */
+const bulkQuiet = async (model: { bulkCreate: (rows: never[], opts?: object) => Promise<unknown> }, rows: object[]) => {
+  for (let i = 0; i < rows.length; i += CHUNK) await model.bulkCreate(rows.slice(i, i + CHUNK) as never[], { returning: false, hooks: false });
+};
 
 export const createSizedDemoSchool = async (o: { name: string; slug: string; password: string; config?: Partial<SizedDemoConfig> | null }) => {
   const plan = planDemoSchool(o.config);
@@ -421,17 +426,9 @@ export const createSizedDemoSchool = async (o: { name: string; slug: string; pas
 
   /** Materias de cada curso con su docente, en el orden del plan (la primera es la de la docente del curso). */
   const taught = plan.divisions.map((_, d) => plan.assignments.filter((a) => a.division === d).map((a) => ({ subject: subjects[a.subject], teacher: teacherUsers[a.teacher] })));
-  const periods = new Map<LevelType, M.GradingPeriod[]>();
-  for (const level of plan.levels) {
-    const list = await M.GradingPeriod.findAll({ where: { levelId: lv[level]!.id, academicYearId: year.id }, order: [['order', 'ASC']] });
-    // Fechas de cada período (el ciclo repartido en partes iguales): con ellas el boletín cuenta las inasistencias por período.
-    const dated = list.filter((p) => !p.summaryOf);
-    if (year.startDate && year.endDate) {
-      const ranges = suggestRanges(year.startDate, year.endDate, dated.length);
-      for (const [i, p] of dated.entries()) await p.update(ranges[i]);
-    }
-    periods.set(level, list);
-  }
+  // Períodos de cada nivel con sus fechas (con ellas el boletín cuenta las inasistencias), más la nota de cada
+  // cuatrimestre en Secundario y la nota final a cargo de la docente en Primario.
+  const periods = await setupDemoGrading(school.id, year, lv);
 
   // --- Alumnos (los de Secundario, con cuenta propia que ingresa con su DNI) ---
   const seats = plan.divisions.flatMap((d, division) => Array.from({ length: config.studentsPerCourse }, (_, k) => ({ division, level: d.level, gradeYear: d.gradeYear, k })));
@@ -455,23 +452,23 @@ export const createSizedDemoSchool = async (o: { name: string; slug: string; pas
   await bulk(M.StudentGuardian as never, guardianSeats.map(({ p, g }, i) => ({ studentId: students[p.s].id, userId: guardianUsers[i].id, relationship: g ? 'Padre' : 'Madre', isPrimary: g === 0 })));
   await bulk(M.UserRole as never, [...guardianUsers.map((u) => role(u.id, RoleCode.TUTOR)), ...studentAccounts.map((u) => role(u.id, RoleCode.ESTUDIANTE))]);
 
-  // --- Notas de los dos primeros períodos y asistencia de los últimos 15 días hábiles ---
+  // --- Notas de todo el año (el boletín sale completo) y asistencia: los últimos 15 días hábiles, más algunos
+  // días salteados de los meses anteriores para que cada período tenga sus inasistencias ---
   const grades: object[] = [];
   const attendance: object[] = [];
   const days: string[] = [];
   for (const d = new Date(); days.length < 15; d.setDate(d.getDate() - 1)) if (d.getDay() !== 0 && d.getDay() !== 6) days.push(d.toISOString().slice(0, 10));
+  const earlierDays = demoEarlierSchoolDays(year, days[days.length - 1]);
   for (const p of people) {
     const level = lv[p.level]!;
     const settings = level.settings;
-    for (const period of (periods.get(p.level) ?? []).slice(0, 2)) {
+    const levelPeriods = periods.get(p.level) ?? [];
+    for (const period of levelPeriods) {
       for (const { subject, teacher } of taught[p.division]) {
-        const seed = (p.s * 7 + subject.id * 3 + period.order) % 10;
         grades.push({
           schoolId: school.id, studentId: students[p.s].id, subjectId: subject.id, divisionId: divisions[p.division].id, periodId: period.id,
-          numericValue: period.kind === 'NUMERIC' ? Math.max(3, Math.min(10, 4 + seed)) : null,
-          conceptualValue: period.kind === 'CONCEPTUAL' ? settings.conceptualScale[seed % settings.conceptualScale.length] : null,
-          narrative: period.kind === 'NARRATIVE' ? `${p.firstName} participa con entusiasmo de las propuestas y avanza en su autonomía.` : null,
-          observation: null, updatedById: teacher.id,
+          ...demoGrade({ periods: levelPeriods, period, studentId: students[p.s].id, subjectId: subject.id, subjectName: subject.name, firstName: p.firstName, scale: settings.conceptualScale }),
+          updatedById: teacher.id,
         });
       }
     }
@@ -486,11 +483,21 @@ export const createSizedDemoSchool = async (o: { name: string; slug: string; pas
         value: status === 'PRESENTE' ? 0 : settings.attendanceWeights[status], justified: false, note: null, recordedById: taught[p.division][0].teacher.id,
       });
     });
+    earlierDays.forEach((date, n) => {
+      // Nunca dos faltas seguidas: no suman alertas nuevas. Una de cada tres queda justificada.
+      const absent = (p.s * 3 + n * 5) % 13 === 0;
+      const late = !absent && (p.s * 5 + n * 3) % 17 === 0;
+      const status = absent ? 'AUSENTE' : late ? 'TARDE' : 'PRESENTE';
+      attendance.push({
+        schoolId: school.id, studentId: students[p.s].id, divisionId: divisions[p.division].id, date, status,
+        value: status === 'PRESENTE' ? 0 : settings.attendanceWeights[status], justified: absent && (p.s + n) % 3 === 0, note: null, recordedById: taught[p.division][0].teacher.id,
+      });
+    });
   }
-  await bulk(M.Grade as never, grades);
-  await bulk(M.Attendance as never, attendance);
+  await bulkQuiet(M.Grade as never, grades);
+  await bulkQuiet(M.Attendance as never, attendance);
 
-  // --- Aulas: material, tarea, TP y evaluación; boletín del primer período publicado ---
+  // --- Aulas: material, tarea, TP y evaluación; boletín publicado hasta el último período que ya terminó ---
   const posts: object[] = [];
   plan.divisions.forEach((d, i) => {
     const t = taught[i];
@@ -504,7 +511,20 @@ export const createSizedDemoSchool = async (o: { name: string; slug: string; pas
     }
   });
   await bulk(M.ClassroomPost as never, posts);
-  await bulk(M.ReportCardPublication as never, plan.divisions.map((d, i) => ({ schoolId: school.id, divisionId: divisions[i].id, periodId: periods.get(d.level)![0].id, publishedById: taught[i][0].teacher.id })).filter((r) => r.periodId));
+  await bulk(
+    M.ReportCardPublication as never,
+    plan.divisions.flatMap((d, i) => demoPublishedPeriods(periods.get(d.level) ?? []).map((period) => ({ schoolId: school.id, divisionId: divisions[i].id, periodId: period.id, publishedById: taught[i][0].teacher.id })))
+  );
+  // --- Boletín de cada nivel: diseño, criterios y valoraciones (un modelo distinto por nivel) ---
+  const fullName = (alias: string) => `${byAlias[alias].firstName} ${byAlias[alias].lastName}`;
+  await addDemoReportCards({
+    schoolId: school.id, year, levels: lv, periods, subjects,
+    students: people.map((p) => ({ id: students[p.s].id, divisionId: divisions[p.division].id, level: p.level, seat: p.k })),
+    homeroomOf: new Map(plan.divisions.map((_, i) => [divisions[i].id, taught[i][0].teacher.id])),
+    authorId: byAlias.secretaria.id,
+    names: { director: fullName('directora'), rector: fullName('rectora'), preceptor: fullName('preceptora') },
+    bulk: bulkQuiet as never,
+  });
 
   // --- Convivencia de ejemplo (Secundario) ---
   if (withAccount.length) {
@@ -560,7 +580,7 @@ export const createSizedDemoSchool = async (o: { name: string; slug: string; pas
       });
     }
   }
-  await bulk(M.FeeCharge as never, charges);
+  await bulkQuiet(M.FeeCharge as never, charges);
 
   await evaluateAlerts(school.id);
   await reconcileAccess(school.id);

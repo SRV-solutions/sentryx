@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Save, Lock, Unlock, Send, MessageSquarePlus, ListChecks, Printer } from 'lucide-react';
+import { ArrowLeft, Save, Lock, Unlock, Send, MessageSquarePlus, MessageSquare, ListChecks, Printer, Check } from 'lucide-react';
 import { apiGet, apiSend } from '../../lib/api';
 import { useSchool } from '../../school/SchoolContext';
 import { Avatar, Badge, Chips, ErrorBox, Skeleton, useToast, fullName, Sheet, Field } from '../../ui';
@@ -91,7 +91,7 @@ export default function GradeSheetPage() {
         }),
       }),
     onSuccess: (r) => {
-      toast(`Guardado ✅ (${r.saved} cambios)`);
+      toast(`Guardado (${r.saved} cambios)`);
       qc.invalidateQueries({ queryKey: key });
       qc.invalidateQueries({ queryKey: ['my-subjects'] });
     },
@@ -130,10 +130,14 @@ export default function GradeSheetPage() {
   };
 
   const set = (studentId: number, patch: Partial<Draft>) => setDrafts((prev) => ({ ...prev, [studentId]: { ...(prev[studentId] ?? empty), ...patch } }));
-  /** Sugerencia para la nota de cuatrimestre: promedio de las notas numéricas de los períodos de ese grupo. */
+  /**
+   * Sugerencia para las notas de cierre, solo como referencia: en la de cuatrimestre, el promedio de sus bimestres;
+   * en la final del año, el de las notas de cuatrimestre (si el nivel las usa) o el de todos los períodos numéricos.
+   */
   const suggested = (studentId: number) => {
-    if (!d || !period?.summaryOf) return null;
-    const ids = d.periods.filter((p) => p.groupName === period.summaryOf && !p.summaryOf && p.kind === 'NUMERIC').map((p) => p.id);
+    if (!d || !period || period.kind !== 'NUMERIC' || (!period.summaryOf && !period.isFinal)) return null;
+    const closings = d.periods.filter((p) => p.summaryOf && p.kind === 'NUMERIC');
+    const ids = (period.isFinal ? (closings.length ? closings : d.periods.filter((p) => !p.summaryOf && !p.isFinal && p.kind === 'NUMERIC')) : d.periods.filter((p) => p.groupName === period.summaryOf && !p.summaryOf && p.kind === 'NUMERIC')).map((p) => p.id);
     const values = d.grades.filter((g) => g.studentId === studentId && ids.includes(g.periodId) && g.numericValue !== null).map((g) => g.numericValue as number);
     return values.length ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 100) / 100 : null;
   };
@@ -160,13 +164,14 @@ export default function GradeSheetPage() {
           if (dirtyIds.length && !confirm('Tenés cambios sin guardar. ¿Cambiar de período igual?')) return;
           setPeriodId(v);
         }}
-        items={d.periods.map((p) => ({ value: p.id, label: <>{p.name}{p.closed && ' 🔒'}{p.published && ' ✓'}</> }))}
+        items={d.periods.map((p) => ({ value: p.id, label: <>{p.name}{p.closed && <Lock size={12} className="chip-icon" aria-label="Cerrado" />}{p.published && <Check size={13} className="chip-icon" aria-label="Publicado" />}</> }))}
       />
 
       <div className="row wrap" style={{ gap: 6 }}>
         <Badge tone="info">{period.kind === 'NUMERIC' ? `Numérica ${s.numericMin}–${s.numericMax} · aprueba con ${s.passingGrade}` : period.kind === 'CONCEPTUAL' ? 'Valoración conceptual' : 'Informe narrativo'}</Badge>
         {period.groupName && <Badge>{period.groupName}</Badge>}
         {period.summaryOf && <Badge tone="warn">Nota de cuatrimestre: cierra {period.summaryOf}</Badge>}
+        {period.isFinal && <Badge tone="warn">Nota final del año</Badge>}
         {period.closed && <Badge tone="warn"><Lock size={12} /> Cerrado</Badge>}
         {period.published && <Badge tone="ok">Publicado a familias</Badge>}
       </div>
@@ -182,6 +187,7 @@ export default function GradeSheetPage() {
       )}
 
       {period.summaryOf && <div className="alert alert-info small">Es la nota de cierre del {period.summaryOf}: la carga la docente (no se calcula sola). Entre paréntesis se sugiere el promedio de las notas numéricas de ese cuatrimestre. La final anual es el promedio de las notas de cuatrimestre.</div>}
+      {period.isFinal && <div className="alert alert-info small">Es la nota final del año: una valoración integral que define la docente mirando todo el recorrido, no un promedio.{period.kind === 'NUMERIC' && ' Entre paréntesis va el promedio de las notas del año, solo como referencia.'}</div>}
       {!d.canEdit && <div className="alert alert-info small">Vista de solo lectura: no dictás esta materia.</div>}
       {d.canEdit && period.closed && !d.canEditClosed && <div className="alert alert-warn small">El período está cerrado. Si necesitás corregir una nota, pedile a la dirección que lo reabra.</div>}
 
@@ -215,8 +221,8 @@ export default function GradeSheetPage() {
               <Avatar name={fullName(st)} size="sm" />
               <div className="grow" style={{ minWidth: 120 }}>
                 <div className="h3 truncate">{st.lastName}, {st.firstName}</div>
-                {v.observation && <div className="xs muted truncate">📝 {v.observation}</div>}
-                {period.summaryOf && suggested(st.id) !== null && <div className="xs muted">(promedio {period.summaryOf}: {suggested(st.id)})</div>}
+                {v.observation && <div className="xs muted truncate"><MessageSquare size={11} className="inline-icon" /> {v.observation}</div>}
+                {suggested(st.id) !== null && <div className="xs muted">(promedio {period.summaryOf ?? 'del año'}: {suggested(st.id)})</div>}
                 {period.kind === 'NUMERIC' && bandLabel(d.bands, num) && <div className="xs muted">{bandLabel(d.bands, num)}</div>}
               </div>
               {period.kind === 'NUMERIC' && (

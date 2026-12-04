@@ -41,7 +41,7 @@ export const CredentialsSheet = ({ items, onClose, title = 'Credenciales generad
                   {items.some((x) => x.student) && <td>{c.student}</td>}
                   <td>{c.login}</td>
                   <td><code style={{ fontSize: 15, fontWeight: 700 }}>{c.tempPassword}</code></td>
-                  <td className="xs muted">{c.email ? 'Enviado ✓' : 'No enviado'}</td>
+                  <td className="xs muted">{c.email ? 'Enviado' : 'No enviado'}</td>
                   <td>
                     <button type="button" className="btn btn-sm btn-ghost" title="Abre el ingreso en otra pestaña con estos datos ya cargados" onClick={() => openLogin(c)}>
                       <LogIn size={14} /> Probar ingreso

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { idParam } from '../lib/http';
 import { GRADING_SCHEMES } from '../services/academicSetup';
 import { LEAVE_REASONS } from '../models/school/people';
+import { PERIOD_KINDS } from '../constants/school';
 
 const dateRange = z.object({ startDate: z.string().date(), endDate: z.string().date() });
 
@@ -66,6 +67,9 @@ export const reactivateStudent = { params: idParam, body: z.object({ divisionId:
 
 /** POST/DELETE /periods/summaries — nota de cuatrimestre por grupo de períodos. */
 export const summaryPeriods = { body: z.object({ levelId: z.number().int(), academicYearId: z.number().int().optional() }) };
+
+/** POST /periods/final — nota final del año que carga la docente (valoración integral). */
+export const addFinalPeriod = { body: z.object({ levelId: z.number().int(), academicYearId: z.number().int().optional(), kind: z.enum(PERIOD_KINDS).optional() }) };
 
 /** GET /promotions/plan */
 export const promotionPlan = { query: z.object({ targetYearId: z.coerce.number().int() }) };

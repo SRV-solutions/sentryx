@@ -1,5 +1,17 @@
 /* Service worker de Sentryx: notificaciones push + carga rápida del shell. */
-const CACHE = 'sentryx-v1';
+// Cambiar la versión borra el caché anterior del dispositivo (archivos de versiones viejas de la app).
+const CACHE = 'sentryx-v2';
+/** Tope de archivos de la app guardados: al pasarlo se borran los más viejos, para no ocupar espacio del celular. */
+const MAX_ASSETS = 220;
+
+const isAsset = (url) => new URL(url).pathname.startsWith('/assets/');
+const trimAssets = (cache) =>
+  cache.keys().then((keys) => {
+    const assets = keys.filter((k) => isAsset(k.url));
+    return Promise.all(assets.slice(0, Math.max(0, assets.length - MAX_ASSETS)).map((k) => cache.delete(k)));
+  });
+/** Solo se guarda un archivo real: si el servidor ya no lo tiene y devuelve la página, guardarlo rompería la app. */
+const cacheable = (res) => res.ok && !(res.headers.get('content-type') || '').includes('text/html');
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/icon.svg', '/manifest.webmanifest'])).then(() => self.skipWaiting()));
@@ -22,8 +34,10 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('/', copy));
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put('/', copy));
+          }
           return res;
         })
         .catch(() => caches.match('/'))
@@ -37,8 +51,10 @@ self.addEventListener('fetch', (e) => {
         (hit) =>
           hit ||
           fetch(req).then((res) => {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
+            if (cacheable(res)) {
+              const copy = res.clone();
+              caches.open(CACHE).then((c) => c.put(req, copy).then(() => trimAssets(c)));
+            }
             return res;
           })
       )

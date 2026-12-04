@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Lock, Save } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Check, Lock, Save } from 'lucide-react';
 import { apiGet, apiSend } from '../../lib/api';
 import { bandLabel } from '../../school/reportCard';
 import { Badge, Chips, Empty, ErrorBox, Skeleton, useToast } from '../../ui';
@@ -118,7 +118,7 @@ export default function IndicatorSheetPage() {
               if (dirty.length && !confirm('Tenés cambios sin guardar. ¿Cambiar de período igual?')) return;
               setPeriodId(v);
             }}
-            items={d.periods.map((p) => ({ value: p.id, label: <>{p.name}{p.closed && ' 🔒'}{p.published && ' ✓'}</> }))}
+            items={d.periods.map((p) => ({ value: p.id, label: <>{p.name}{p.closed && <Lock size={12} className="chip-icon" aria-label="Cerrado" />}{p.published && <Check size={13} className="chip-icon" aria-label="Publicado" />}</> }))}
           />
           <div className="row wrap" style={{ gap: 6 }}>
             <Badge tone="info">{numeric ? `Numérica ${s.numericMin}–${s.numericMax}` : 'Escala conceptual'}</Badge>
@@ -149,7 +149,7 @@ export default function IndicatorSheetPage() {
                       <td key={ind.id}>
                         <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
                           {input(fill[ind.id] ?? '', (v) => setFill((p) => ({ ...p, [ind.id]: v })), `Valor para completar: ${ind.text}`)}
-                          <button type="button" className="btn btn-sm btn-ghost" style={{ padding: '4px 8px' }} disabled={!fill[ind.id]} onClick={() => fillEmpty(ind.id)} aria-label={`Completar ${ind.text}`}>↓</button>
+                          <button type="button" className="btn btn-sm btn-ghost" style={{ padding: '4px 8px' }} disabled={!fill[ind.id]} onClick={() => fillEmpty(ind.id)} aria-label={`Completar ${ind.text}`}><ArrowDown size={14} /></button>
                         </div>
                       </td>
                     ))}

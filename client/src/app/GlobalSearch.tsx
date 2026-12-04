@@ -5,13 +5,32 @@ import { Search, CornerDownLeft, GraduationCap, Users, BookOpen } from 'lucide-r
 import { useSchool } from '../school/SchoolContext';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../lib/api';
-import { searchHelp, visibleHelp, type HelpEntry } from '../school/helpIndex';
+import type { HelpEntry } from '../school/helpIndex';
 import { Entity, Action } from '../school/permissions';
 import type { Paginated } from '../school/types';
 
 interface StudentHit { id: number; firstName: string; lastName: string; Enrollments?: Array<{ Division?: { name: string } }> }
 interface PersonHit { id: number; firstName: string; lastName: string; roles?: Array<{ roleLabel: string; active: boolean }> }
 type Result = { kind: 'help'; entry: HelpEntry } | { kind: 'student'; s: StudentHit } | { kind: 'person'; p: PersonHit };
+
+/** El índice de ayuda pesa y solo sirve al buscar: se descarga la primera vez que alguien usa el buscador. */
+type HelpLib = typeof import('../school/helpIndex');
+let helpLib: HelpLib | null = null;
+const useHelpLib = (wanted: boolean) => {
+  const [lib, setLib] = useState(helpLib);
+  useEffect(() => {
+    if (!wanted || lib) return;
+    let alive = true;
+    import('../school/helpIndex').then((m) => {
+      helpLib = m;
+      if (alive) setLib(m);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [wanted, lib]);
+  return lib;
+};
 
 const useDebounced = (value: string, ms = 250) => {
   const [v, setV] = useState(value);
@@ -39,10 +58,11 @@ export const GlobalSearch = ({ compact }: { compact?: boolean }) => {
   const boxRef = useRef<HTMLDivElement>(null);
   const dq = useDebounced(q);
   const ctx = useMemo(() => ({ session, can, isSuperAdmin: !!user?.userData.isSuperAdmin }), [session, can, user]);
-  const help = useMemo(() => searchHelp(ctx, q, 6), [ctx, q]);
+  const lib = useHelpLib(open || !!q);
+  const help = useMemo(() => (lib ? lib.searchHelp(ctx, q, 6) : []), [lib, ctx, q]);
   // Índice para explorar sin escribir: las secciones que esta persona puede ver y lo que hay en la elegida.
   const browsing = !q.trim();
-  const index = useMemo(() => visibleHelp(ctx), [ctx]);
+  const index = useMemo(() => (lib ? lib.visibleHelp(ctx) : []), [lib, ctx]);
   const sections = useMemo(() => [...new Set(index.map((e) => e.section))], [index]);
   const currentSection = section && sections.includes(section) ? section : sections[0];
   const canPeople = !!session && can(Entity.USERS, Action.READ);

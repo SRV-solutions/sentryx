@@ -1,19 +1,21 @@
 /** Administración del colegio: cada pestaña está en pages/school/admin/. */
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useSchool } from '../../school/SchoolContext';
-import { PageHeader, Tabs } from '../../ui';
-import { RolesMatrix } from '../../school/RolesMatrix';
+import { PageHeader, Spinner, Tabs } from '../../ui';
 import { Entity, Action } from '../../school/permissions';
-import { InstitutionTab } from './admin/InstitutionTab';
-import { StructureTab } from './admin/StructureTab';
-import { GradingTab } from './admin/GradingTab';
-import { ReportCardTab } from './admin/ReportCardTab';
-import { StaffTab } from './admin/StaffTab';
-import { StudentsAdminTab } from './admin/StudentsAdminTab';
-import { AcademicYearTab } from './admin/AcademicYearTab';
-import { AuditTab } from './admin/AuditTab';
-import { TimetableTab } from './admin/TimetableTab';
+
+// Cada pestaña se descarga recién cuando se abre: entrar a Administración no baja las diez juntas.
+const InstitutionTab = lazy(() => import('./admin/InstitutionTab').then((m) => ({ default: m.InstitutionTab })));
+const StructureTab = lazy(() => import('./admin/StructureTab').then((m) => ({ default: m.StructureTab })));
+const GradingTab = lazy(() => import('./admin/GradingTab').then((m) => ({ default: m.GradingTab })));
+const ReportCardTab = lazy(() => import('./admin/ReportCardTab').then((m) => ({ default: m.ReportCardTab })));
+const StaffTab = lazy(() => import('./admin/StaffTab').then((m) => ({ default: m.StaffTab })));
+const StudentsAdminTab = lazy(() => import('./admin/StudentsAdminTab').then((m) => ({ default: m.StudentsAdminTab })));
+const AcademicYearTab = lazy(() => import('./admin/AcademicYearTab').then((m) => ({ default: m.AcademicYearTab })));
+const AuditTab = lazy(() => import('./admin/AuditTab').then((m) => ({ default: m.AuditTab })));
+const TimetableTab = lazy(() => import('./admin/TimetableTab').then((m) => ({ default: m.TimetableTab })));
+const RolesMatrix = lazy(() => import('../../school/RolesMatrix').then((m) => ({ default: m.RolesMatrix })));
 
 export default function AdminPage() {
   const { can } = useSchool();
@@ -37,16 +39,18 @@ export default function AdminPage() {
     <div className="stack-lg">
       <PageHeader title="Administración" subtitle="Estructura escolar, personal, alumnos y familias." />
       <Tabs value={tab} onChange={setTab} items={tabs} />
-      {tab === 'school' && <InstitutionTab />}
-      {tab === 'structure' && <StructureTab />}
-      {tab === 'grading' && <GradingTab />}
-      {tab === 'reportcard' && <ReportCardTab />}
-      {tab === 'timetable' && <TimetableTab />}
-      {tab === 'year' && <AcademicYearTab />}
-      {tab === 'staff' && <StaffTab />}
-      {tab === 'students' && <StudentsAdminTab />}
-      {tab === 'roles' && <RolesMatrix />}
-      {tab === 'audit' && <AuditTab />}
+      <Suspense fallback={<Spinner center />}>
+        {tab === 'school' && <InstitutionTab />}
+        {tab === 'structure' && <StructureTab />}
+        {tab === 'grading' && <GradingTab />}
+        {tab === 'reportcard' && <ReportCardTab />}
+        {tab === 'timetable' && <TimetableTab />}
+        {tab === 'year' && <AcademicYearTab />}
+        {tab === 'staff' && <StaffTab />}
+        {tab === 'students' && <StudentsAdminTab />}
+        {tab === 'roles' && <RolesMatrix />}
+        {tab === 'audit' && <AuditTab />}
+      </Suspense>
     </div>
   );
 }

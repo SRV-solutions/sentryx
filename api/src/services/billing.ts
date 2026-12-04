@@ -73,19 +73,18 @@ export const reconcileAccess = async (schoolId: number, opts: { userIds?: number
   ]);
   const openBy = new Map(open.map((p) => [p.userId, p]));
   const seen = new Set<number>();
-  let opened = 0;
   let closed = 0;
+  const toOpen: Array<{ schoolId: number; userId: number; category: NonNullable<ReturnType<typeof categoryOfRoles>>; startedAt: Date; endedAt: null }> = [];
   for (const a of current) {
     seen.add(a.userId);
     const category = categoryOfRoles(a.roles as string[]) ?? 'FAMILIA';
     const p = openBy.get(a.userId);
-    if (!p) {
-      await AccessPeriod.create({ schoolId, userId: a.userId, category, startedAt: opts.backfill ? new Date(a.since) : now, endedAt: null });
-      opened++;
-    } else if (p.category !== category) {
-      await p.update({ category });
-    }
+    if (!p) toOpen.push({ schoolId, userId: a.userId, category, startedAt: opts.backfill ? new Date(a.since) : now, endedAt: null });
+    else if (p.category !== category) await p.update({ category });
   }
+  // Los accesos nuevos van por tandas: al importar cientos de personas juntas, de a uno tardaba varios segundos.
+  for (let i = 0; i < toOpen.length; i += 1000) await AccessPeriod.bulkCreate(toOpen.slice(i, i + 1000));
+  const opened = toOpen.length;
   for (const p of open) {
     if (!seen.has(p.userId)) {
       await p.update({ endedAt: now });

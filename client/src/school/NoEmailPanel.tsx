@@ -29,7 +29,7 @@ interface EmailRow {
 }
 
 const EMPTY: Record<EmailStatus, { title: string; text: string }> = {
-  missing: { title: 'Todos tienen email 🎉', text: 'Ningún estudiante de Secundario de tus cursos tiene la cuenta sin email.' },
+  missing: { title: 'Todos tienen email', text: 'Ningún estudiante de Secundario de tus cursos tiene la cuenta sin email.' },
   present: { title: 'Nadie cargó email todavía', text: 'Cuando un estudiante, su familia o la escuela carguen el email, aparece acá.' },
   all: { title: 'Sin estudiantes', text: 'No hay estudiantes de Secundario en tus cursos este ciclo.' },
 };

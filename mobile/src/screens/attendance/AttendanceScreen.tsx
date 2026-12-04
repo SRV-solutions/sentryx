@@ -75,7 +75,7 @@ export default function AttendanceScreen() {
     mutationFn: () => apiSend('PUT', `/school/attendance/division/${divisionId}`, { date, records: records() }),
     onSuccess: () => {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      toast('Asistencia guardada ✅');
+      toast('Asistencia guardada');
       setDirty(false);
       qc.invalidateQueries({ queryKey: ['attendance-today'] });
       qc.invalidateQueries({ queryKey: ['attendance-day', divisionId, date] });
@@ -127,7 +127,7 @@ export default function AttendanceScreen() {
         {today.isLoading && !today.data && <Skeleton count={1} h={40} />}
         {!!today.data?.length && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {today.data.map((d) => <Chip key={d.division.id} label={`${d.taken ? '✓ ' : ''}${d.division.name}`} active={d.division.id === divisionId} tone={d.taken ? 'ok' : undefined} onPress={() => setDivisionId(d.division.id)} />)}
+            {today.data.map((d) => <Chip key={d.division.id} label={d.division.name} active={d.division.id === divisionId} tone={d.taken ? 'ok' : undefined} onPress={() => setDivisionId(d.division.id)} />)}
           </ScrollView>
         )}
       </View>
@@ -163,7 +163,7 @@ export default function AttendanceScreen() {
                   <T kind="h3" numberOfLines={1}>{item.student.lastName}, {item.student.firstName}</T>
                   {r.status !== 'PRESENTE' && (
                     <Pressable onPress={() => toggleJustified(item.student.id)} hitSlop={6} style={{ alignSelf: 'flex-start' }}>
-                      <T kind="xs" color={r.justified ? colors.ok : colors.text3}>{r.justified ? '✓ Justificada' : 'Tocá para justificar'}</T>
+                      <T kind="xs" color={r.justified ? colors.ok : colors.text3}>{r.justified ? 'Justificada' : 'Tocá para justificar'}</T>
                     </Pressable>
                   )}
                 </View>

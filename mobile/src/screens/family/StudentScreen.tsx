@@ -82,7 +82,7 @@ export default function StudentScreen() {
                   <Row style={{ backgroundColor: colors.surface2, paddingVertical: 8, paddingHorizontal: 12, gap: 0 }}>
                     <T kind="xs" style={{ width: 150, fontWeight: '700' }}>Materia</T>
                     {periods.map((p) => <T key={p.id} kind="xs" style={{ width: 76, fontWeight: '700', textAlign: 'center' }} numberOfLines={1}>{p.name}</T>)}
-                    <T kind="xs" style={{ width: 64, fontWeight: '700', textAlign: 'center' }}>Final</T>
+                    {report.data.finalMode !== 'MANUAL' && <T kind="xs" style={{ width: 64, fontWeight: '700', textAlign: 'center' }}>Final</T>}
                   </Row>
                   {report.data.rows.map((r, i) => (
                     <Row key={r.subjectId} style={{ paddingVertical: 10, paddingHorizontal: 12, gap: 0, borderTopWidth: i ? 1 : 0, borderTopColor: colors.border }}>
@@ -92,7 +92,7 @@ export default function StudentScreen() {
                         const low = g?.numericValue != null && g.numericValue < report.data!.level.settings.passingGrade;
                         return <T key={p.id} kind="small" color={low || g?.atRisk ? colors.danger : undefined} style={{ width: 76, textAlign: 'center', fontWeight: low ? '800' : '500' }} numberOfLines={2}>{gradeText(g)}</T>;
                       })}
-                      <T kind="small" color={r.finalApproved === false ? colors.danger : r.finalApproved ? colors.ok : undefined} style={{ width: 64, textAlign: 'center', fontWeight: '800' }}>{r.final ?? '—'}</T>
+                      {report.data!.finalMode !== 'MANUAL' && <T kind="small" color={r.finalApproved === false ? colors.danger : r.finalApproved ? colors.ok : undefined} style={{ width: 64, textAlign: 'center', fontWeight: '800' }}>{r.final ?? '—'}</T>}
                     </Row>
                   ))}
                 </View>

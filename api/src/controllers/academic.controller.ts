@@ -2,11 +2,12 @@
  * Configuración académica y recorrido de los alumnos (routes/academic.routes.ts):
  * estructura por defecto, esquema de evaluación, ciclo nuevo, cambio de curso, bajas y promoción anual.
  */
-import { AcademicYear, Level, GradingPeriod, Grade } from '../models';
+import { AcademicYear, Level, GradingPeriod, Grade, ReportCardPublication } from '../models';
 import { Op } from 'sequelize';
+import { PeriodKind } from '../constants/school';
 import { asyncHandler, badRequest, notFound, forbidden } from '../lib/http';
 import { invalidateSchoolSession } from '../services/schoolSession';
-import { createDefaultStructure as buildDefaultStructure, applyGradingScheme as applyScheme, suggestRanges, copyDivisionsToYear, GradingScheme } from '../services/academicSetup';
+import { createDefaultStructure as buildDefaultStructure, applyGradingScheme as applyScheme, suggestRanges, copyDivisionsToYear, addFinalPeriod, addSummaryPeriods as buildSummaryPeriods, GradingScheme } from '../services/academicSetup';
 import { ensurePeriods } from '../services/schoolSetup';
 import { transferStudents as moveStudents, withdrawStudent as withdraw, reactivateStudent as reactivate, promotionPlan as buildPromotionPlan, applyPromotion as promote } from '../services/studentLifecycle';
 import { audit } from '../services/audit';
@@ -59,42 +60,7 @@ export const addSummaryPeriods = asyncHandler(async (req, res) => {
   const { levelId, academicYearId } = req.body as { levelId: number; academicYearId?: number };
   const year = academicYearId ?? requireCurrentYear(session.academicYearId);
   if (!session.scope.all && !session.scope.levelIds.includes(levelId)) throw forbidden('Ese nivel está fuera de tu alcance.');
-  const periods = await GradingPeriod.findAll({ where: { schoolId: session.schoolId, levelId, academicYearId: year }, order: [['order', 'ASC']] });
-  // Orden contiguo (1..n) antes de intercalar: si quedó algún hueco, se corrige acá.
-  for (const [i, p] of periods.entries()) if (p.order !== i + 1) await p.update({ order: i + 1 });
-  const groups = [...new Set(periods.filter((p) => p.groupName && !p.summaryOf).map((p) => p.groupName as string))];
-  if (!groups.length) throw badRequest('Este nivel no tiene cuatrimestres (los períodos no están agrupados).');
-  const created: string[] = [];
-  await sequelize.transaction(async (transaction) => {
-    for (const group of groups) {
-      if (periods.some((p) => p.summaryOf === group)) continue;
-      const members = periods.filter((p) => p.groupName === group && !p.summaryOf);
-      const last = members[members.length - 1];
-      // Deja lugar justo después del último bimestre del grupo (y refleja el corrimiento en memoria para el próximo grupo).
-      const after = last.order;
-      await GradingPeriod.increment('order', { by: 1, where: { schoolId: session.schoolId, levelId, academicYearId: year, order: { [Op.gt]: after } }, transaction });
-      periods.forEach((p) => {
-        if (p.order > after) p.order += 1;
-      });
-      await GradingPeriod.create(
-        {
-          schoolId: session.schoolId,
-          levelId,
-          academicYearId: year,
-          name: `Nota ${group}`,
-          groupName: group,
-          kind: 'NUMERIC',
-          order: last.order + 1,
-          startDate: members.map((m) => m.startDate).filter(Boolean).sort()[0] ?? null,
-          endDate: members.map((m) => m.endDate).filter(Boolean).sort().reverse()[0] ?? null,
-          closedAt: null,
-          summaryOf: group,
-        },
-        { transaction }
-      );
-      created.push(group);
-    }
-  });
+  const created = await buildSummaryPeriods(session.schoolId, levelId, year);
   await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'GradingPeriod', action: 'add-summaries', after: { levelId, created } });
   res.status(201).json({ created });
 });
@@ -117,6 +83,39 @@ export const removeSummaryPeriods = asyncHandler(async (req, res) => {
   res.json({ removed: summaries.length });
 });
 
+/**
+ * Nota final como valoración integral: un período más, último y sin fechas, que carga la docente en la planilla.
+ * Mientras exista, el boletín muestra esa nota y no calcula el promedio.
+ */
+// POST /periods/final { levelId, academicYearId?, kind? }
+export const addFinalGradePeriod = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const { levelId, academicYearId, kind } = req.body as { levelId: number; academicYearId?: number; kind?: PeriodKind };
+  const year = academicYearId ?? requireCurrentYear(session.academicYearId);
+  if (!session.scope.all && !session.scope.levelIds.includes(levelId)) throw forbidden('Ese nivel está fuera de tu alcance.');
+  const level = await Level.findOne({ where: { id: levelId, schoolId: session.schoolId } });
+  if (!level || !(await AcademicYear.count({ where: { id: year, schoolId: session.schoolId } }))) throw notFound();
+  const already = await GradingPeriod.count({ where: { levelId, academicYearId: year, isFinal: true } });
+  const period = await addFinalPeriod(level, year, { kind });
+  if (!already) await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'GradingPeriod', entityId: period.id, action: 'add-final', after: { levelId, kind: period.kind } });
+  res.status(already ? 200 : 201).json(period);
+});
+
+// DELETE /periods/final { levelId, academicYearId? } — solo si todavía no tiene notas ni se publicó.
+export const removeFinalGradePeriod = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const { levelId, academicYearId } = req.body as { levelId: number; academicYearId?: number };
+  const year = academicYearId ?? requireCurrentYear(session.academicYearId);
+  if (!session.scope.all && !session.scope.levelIds.includes(levelId)) throw forbidden('Ese nivel está fuera de tu alcance.');
+  const period = await GradingPeriod.findOne({ where: { schoolId: session.schoolId, levelId, academicYearId: year, isFinal: true } });
+  if (!period) return res.json({ removed: 0 });
+  if (await Grade.count({ where: { periodId: period.id } })) throw badRequest('Ya hay notas finales cargadas: no se puede quitar.');
+  if (await ReportCardPublication.count({ where: { periodId: period.id } })) throw badRequest('La nota final ya se publicó a las familias: no se puede quitar.');
+  await period.destroy();
+  await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'GradingPeriod', entityId: period.id, action: 'remove-final', before: { levelId, kind: period.kind } });
+  res.json({ removed: 1 });
+});
+
 // POST /years — ciclo lectivo nuevo, con períodos y (opcional) los cursos del actual
 export const createAcademicYear = asyncHandler(async (req, res) => {
   const session = req.schoolSession!;
@@ -128,7 +127,13 @@ export const createAcademicYear = asyncHandler(async (req, res) => {
       { schoolId: session.schoolId, year: body.year, startDate: body.startDate, endDate: body.endDate, isCurrent: body.makeCurrent },
       { transaction }
     );
-    for (const level of await Level.findAll({ where: { schoolId: session.schoolId }, transaction })) await ensurePeriods(level, year, transaction);
+    // Los niveles que cierran el año con nota final a cargo de la docente la conservan en el ciclo nuevo.
+    const finals = session.academicYearId ? await GradingPeriod.findAll({ where: { schoolId: session.schoolId, academicYearId: session.academicYearId, isFinal: true }, transaction }) : [];
+    for (const level of await Level.findAll({ where: { schoolId: session.schoolId }, transaction })) {
+      await ensurePeriods(level, year, transaction);
+      const previous = finals.find((p) => p.levelId === level.id);
+      if (previous) await addFinalPeriod(level, year.id, { kind: previous.kind, name: previous.name }, transaction);
+    }
     const divisionsCopied =
       body.copyDivisionsFromCurrent && session.academicYearId ? await copyDivisionsToYear(session.schoolId, session.academicYearId, year.id, body.copyAssignments, transaction) : 0;
     return { year, divisionsCopied };

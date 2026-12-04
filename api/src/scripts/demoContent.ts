@@ -202,7 +202,7 @@ export const addDemoContent = async (schoolId: number, domain: string) => {
     )) as Array<{ userId: number }>;
     if (channel && teacherRow[0] && studentRow[0]) {
       const lines: Array<[number, string, number]> = [
-        [teacherRow[0].teacherId, 'Buen día, chicos. Recuerden que el jueves revisamos las carpetas: tienen que estar completas. 📚', 50],
+        [teacherRow[0].teacherId, 'Buen día, chicos. Recuerden que el jueves revisamos las carpetas: tienen que estar completas.', 50],
         [studentRow[0].userId, 'Profe, ¿el trabajo práctico se entrega impreso o por el aula?', 26],
         [teacherRow[0].teacherId, 'Por el aula, en PDF. ¡Gracias por preguntar!', 25],
       ];
@@ -227,10 +227,10 @@ if (require.main === module) {
     const school = await M.School.findOne({ where: { slug } });
     if (!school) throw new Error(`No existe el colegio "${slug}".`);
     const result = await addDemoContent(school.id, domain);
-    console.log(result.skipped ? 'El colegio ya tenía comunicados: no se agregó nada.' : `✅ Contenido de ejemplo agregado a "${school.name}".`);
+    console.log(result.skipped ? 'El colegio ya tenía comunicados: no se agregó nada.' : `Contenido de ejemplo agregado a "${school.name}".`);
     await sequelize.close();
   })().catch((err) => {
-    console.error('❌', err);
+    console.error('ERROR:', err);
     process.exit(1);
   });
 }
