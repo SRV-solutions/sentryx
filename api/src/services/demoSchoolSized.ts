@@ -522,7 +522,7 @@ export const createSizedDemoSchool = async (o: { name: string; slug: string; pas
     students: people.map((p) => ({ id: students[p.s].id, divisionId: divisions[p.division].id, level: p.level, seat: p.k })),
     homeroomOf: new Map(plan.divisions.map((_, i) => [divisions[i].id, taught[i][0].teacher.id])),
     authorId: byAlias.secretaria.id,
-    names: { director: fullName('directora'), rector: fullName('rectora'), preceptor: fullName('preceptora') },
+    names: { director: fullName('directora'), rector: fullName('rectora'), preceptor: fullName('preceptora'), school: school.name },
     bulk: bulkQuiet as never,
   });
 

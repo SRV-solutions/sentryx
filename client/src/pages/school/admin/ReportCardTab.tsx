@@ -7,8 +7,10 @@ import { apiGet, apiSend } from '../../../lib/api';
 import { useSchool } from '../../../school/SchoolContext';
 import { Entity, Action } from '../../../school/permissions';
 import { ReportCardDocument } from '../../../school/reportCard';
+import { CriteriaCsv, GradesCsvCard } from './ReportCardImport';
 import { Card, Chips, ErrorBox, Field, Sheet, Skeleton, useToast } from '../../../ui';
-import type { Level, Period, ReportCard, ReportCardConfig, Structure } from '../../../school/types';
+import { ENTRY_EXIT_FIELDS } from '../../../school/types';
+import type { Level, Period, ReportCard, ReportCardConfig, ReportField, Structure } from '../../../school/types';
 
 interface Indicator { id: number; subjectId: number | null; parentId: number | null; gradeYear: number | null; text: string; order: number }
 interface Preset { key: string; label: string; description: string; needs: string; config: ReportCardConfig }
@@ -65,13 +67,16 @@ const sampleCard = (t: TemplateData, periods: Period[], config: ReportCardConfig
     student: { id: 1234, firstName: 'Nombre', lastName: 'Apellido', dni: '00000000' },
     year: new Date().getFullYear(),
     school,
-    division: { id: 0, name: t.divisions.find((d) => d.gradeYear === gy)?.name ?? `${yearName(t.level, gy)} A`, shift: 'Mañana', gradeYear: gy },
+    division: { id: 0, name: t.divisions.find((d) => d.gradeYear === gy)?.name ?? `${yearName(t.level, gy)} A`, shift: 'Mañana', gradeYear: gy, teacher: 'Nombre del docente del curso' },
     level: { id: t.level.id, name: t.level.name, type: t.level.type, settings: s },
     periods,
     finalMode: periods.some((p) => p.isFinal) ? 'MANUAL' : 'AVERAGE',
     rows,
     attitudinal: config.attitudinal.enabled ? areas.map((a, i) => ({ id: a.id, text: a.text, grades: cells(i + 2), indicators: t.indicators.filter((x) => x.parentId === a.id).map((x, k) => ({ id: x.id, text: x.text, grades: cells(i + k) })) })) : [],
-    general: Object.fromEntries(config.general.fields.map((f) => [f.key, f.type === 'YESNO' ? 'No' : ''])),
+    general: Object.fromEntries([
+      ...[...config.general.fields, ...(config.additional?.fields ?? [])].map((f) => [f.key, f.type === 'YESNO' ? 'No' : '']),
+      ...ENTRY_EXIT_FIELDS.map((f) => [f.key, '']),
+    ]),
     attendance: config.attendance ? { byPeriod: Object.fromEntries(loaded.map((p, j) => [p.id, { total: j ? 1.5 : 3, unjustified: 1 }])), total: 4.5 } : null,
     template: config,
   };
@@ -82,6 +87,23 @@ const Toggle = ({ label, hint, checked, onChange }: { label: string; hint?: stri
     <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} style={{ marginTop: 3 }} />
     <span><b>{label}</b>{hint && <span className="muted"> · {hint}</span>}</span>
   </label>
+);
+
+/** Lista de datos por alumno de una sección (aspectos generales o datos adicionales). */
+const FieldsEditor = ({ fields, taken, onChange }: { fields: ReportField[]; taken: string[]; onChange: (fields: ReportField[]) => void }) => (
+  <>
+    {fields.map((f, i) => (
+      <div key={f.key} className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+        <input className="input grow" maxLength={120} value={f.label} placeholder="Pregunta o dato" onChange={(e) => onChange(fields.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+        <select className="select" style={{ width: 130 }} value={f.type} onChange={(e) => onChange(fields.map((x, j) => (j === i ? { ...x, type: e.target.value as ReportField['type'] } : x)))} aria-label="Tipo de respuesta">
+          <option value="YESNO">Sí / No</option>
+          <option value="TEXT">Texto</option>
+        </select>
+        <button type="button" className="icon-btn" onClick={() => onChange(fields.filter((_, j) => j !== i))} aria-label="Quitar"><Trash2 size={16} /></button>
+      </div>
+    ))}
+    <div><button type="button" className="btn btn-sm btn-ghost" disabled={fields.length >= 12} onClick={() => onChange([...fields, { key: slug(`dato ${taken.length + 1}`, taken), label: '', type: 'TEXT' }])}><Plus size={16} /> Agregar dato</button></div>
+  </>
 );
 
 /** Lista de criterios de un grupo (una materia en un año, las áreas actitudinales o los criterios de una de ellas). */
@@ -116,7 +138,7 @@ const IndicatorsEditor = ({ data }: { data: TemplateData }) => {
 
   const save = useMutation({
     mutationFn: () => apiSend('PUT', `/school/grades/template/${level.id}/indicators`, { ...group, gradeYear: group.parentId ? data.indicators.find((i) => i.id === group.parentId)?.gradeYear ?? null : year, items: items.map((i) => ({ ...i, text: i.text.trim() })).filter((i) => i.text) }),
-    onSuccess: () => (toast('Criterios guardados'), qc.invalidateQueries({ queryKey: ['report-template', level.id] })),
+    onSuccess: () => (toast('Criterios guardados'), qc.invalidateQueries({ queryKey: ['report-template', level.id] }), qc.invalidateQueries({ queryKey: ['report-cards-division'] })),
     onError: (e: Error) => toast(e.message, true),
   });
   const guard = (fn: () => void) => () => (!dirty || confirm('Tenés criterios sin guardar. ¿Descartarlos?')) && fn();
@@ -163,6 +185,8 @@ const IndicatorsEditor = ({ data }: { data: TemplateData }) => {
           <button type="button" className="btn btn-sm" disabled={!dirty || save.isPending || items.some((i) => i.text.trim().length === 1)} onClick={() => save.mutate()}>{save.isPending ? 'Guardando…' : 'Guardar criterios'}</button>
         </div>
         <p className="xs muted" style={{ margin: 0 }}>Si quitás un criterio que ya tiene valoraciones cargadas, deja de pedirse pero se conserva en los boletines donde ya figuraba.</p>
+        <div style={{ borderTop: '1px solid var(--border)' }} />
+        <CriteriaCsv level={level} subjects={data.subjects} indicators={data.indicators} gradeYears={data.gradeYears} />
       </div>
       <Sheet open={paste !== null} onClose={() => setPaste(null)} title="Pegar una lista">
         <div className="stack">
@@ -185,6 +209,8 @@ const IndicatorsEditor = ({ data }: { data: TemplateData }) => {
   );
 };
 
+const additionalOf = (c: ReportCardConfig) => c.additional ?? { enabled: false, title: 'Datos adicionales', fields: [] };
+
 export const ReportCardTab = () => {
   const qc = useQueryClient();
   const toast = useToast();
@@ -202,7 +228,7 @@ export const ReportCardTab = () => {
   useEffect(() => setForm(q.data ? q.data.config : null), [q.data?.config, q.data?.level.id]);
 
   const save = useMutation({
-    mutationFn: () => apiSend('PUT', `/school/grades/template/${activeId}`, { config: { ...form!, headerLines: form!.headerLines.map((l) => l.trim()).filter(Boolean), blocks: form!.blocks.filter((b) => b.text.trim()), signatures: form!.signatures.filter((x) => x.label.trim()), general: { ...form!.general, fields: form!.general.fields.filter((f) => f.label.trim()) }, bands: form!.bands.filter((b) => b.label.trim()) } }),
+    mutationFn: () => apiSend('PUT', `/school/grades/template/${activeId}`, { config: { ...form!, headerLines: form!.headerLines.map((l) => l.trim()).filter(Boolean), blocks: form!.blocks.filter((b) => b.text.trim()), signatures: form!.signatures.filter((x) => x.label.trim()), general: { ...form!.general, fields: form!.general.fields.filter((f) => f.label.trim()) }, additional: { ...additionalOf(form!), fields: additionalOf(form!).fields.filter((f) => f.label.trim()) }, bands: form!.bands.filter((b) => b.label.trim()) } }),
     onSuccess: () => (toast('Boletín guardado: ya se imprime con este diseño'), qc.invalidateQueries({ queryKey: ['report-template', activeId] }), qc.invalidateQueries({ queryKey: ['report-card'] })),
     onError: (e: Error) => toast(e.message, true),
   });
@@ -218,6 +244,8 @@ export const ReportCardTab = () => {
   /** El nivel cierra el año con una nota final que carga la docente (Calificaciones). */
   const manualFinal = periods.some((p) => p.isFinal);
   const num = (v: string) => (v === '' ? 0 : Number(v));
+  const additional = additionalOf(form);
+  const fieldKeys = [...form.general.fields, ...additional.fields].map((f) => f.key);
   const school = session ? { name: session.school.name, cue: null, address: null, logoUrl: session.school.logoUrl } : undefined;
 
   return (
@@ -279,7 +307,7 @@ export const ReportCardTab = () => {
             </>
           )}
           <Toggle label="Observaciones de los docentes" checked={form.observations} onChange={(observations) => patch({ observations })} />
-          <Toggle label="Cuadros de ingreso, egreso y cambios de escuela" hint="en blanco, para completar a mano" checked={form.entryExit} onChange={(entryExit) => patch({ entryExit })} />
+          <Toggle label="Cuadros de ingreso, egreso y cambios de escuela" hint="ingreso y egreso se cargan en la ficha de cada alumno (o quedan en blanco para completar a mano); cambios de escuela va en blanco porque lleva firma" checked={form.entryExit} onChange={(entryExit) => patch({ entryExit })} />
         </div>
       </Card>
 
@@ -295,13 +323,14 @@ export const ReportCardTab = () => {
               <Field label="Desde"><input className="input" type="number" step="0.01" style={{ width: 84 }} value={b.min} onChange={(e) => patch({ bands: form.bands.map((x, j) => (j === i ? { ...x, min: num(e.target.value) } : x)) })} /></Field>
               <Field label="Hasta"><input className="input" type="number" step="0.01" style={{ width: 84 }} value={b.max} onChange={(e) => patch({ bands: form.bands.map((x, j) => (j === i ? { ...x, max: num(e.target.value) } : x)) })} /></Field>
               <div className="grow" style={{ minWidth: 220 }}><Field label="Qué significa (para la tabla de la escala)"><input className="input" maxLength={400} value={b.description ?? ''} onChange={(e) => patch({ bands: form.bands.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)) })} /></Field></div>
+              <Field label="Grupo (opcional)"><input className="input" style={{ width: 140 }} maxLength={40} placeholder="Aprobado" value={b.group ?? ''} onChange={(e) => patch({ bands: form.bands.map((x, j) => (j === i ? { ...x, group: e.target.value } : x)) })} /></Field>
               <button type="button" className="icon-btn" onClick={() => patch({ bands: form.bands.filter((_, j) => j !== i) })} aria-label="Quitar rango"><Trash2 size={16} /></button>
             </div>
           ))}
           <div><button type="button" className="btn btn-sm btn-ghost" disabled={form.bands.length >= 10} onClick={() => patch({ bands: [...form.bands, { label: '', min: 1, max: 10, description: '' }] })}><Plus size={16} /> Agregar rango</button></div>
           {form.bands.length > 0 && (
             <>
-              <p className="xs muted" style={{ margin: 0 }}>Si se cargan notas con decimales, poné el «hasta» con decimales (ej: 8 a 9,99) para que no queden huecos entre rangos.</p>
+              <p className="xs muted" style={{ margin: 0 }}>Si se cargan notas con decimales, poné el «hasta» con decimales (ej: 8 a 9,99) para que no queden huecos entre rangos. El grupo arma la tercera columna de la tabla de la escala: los rangos seguidos con el mismo grupo («Aprobado», «Desaprobado») comparten una celda.</p>
               <Toggle label="Imprimir la tabla que explica la escala" checked={form.showScale} onChange={(showScale) => patch({ showScale })} />
               {data.gradeYears.length > 0 && (
                 <Field label="Años donde sale solo el nombre, sin el número" hint="Por ejemplo, el primer ciclo de Primaria, que se califica solo de forma conceptual.">
@@ -340,17 +369,23 @@ export const ReportCardTab = () => {
           {form.general.enabled && (
             <>
               <Field label="Título de la sección"><input className="input" maxLength={80} value={form.general.title} onChange={(e) => patch({ general: { ...form.general, title: e.target.value } })} /></Field>
-              {form.general.fields.map((f, i) => (
-                <div key={f.key} className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
-                  <input className="input grow" maxLength={120} value={f.label} placeholder="Pregunta o dato" onChange={(e) => patch({ general: { ...form.general, fields: form.general.fields.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) } })} />
-                  <select className="select" style={{ width: 130 }} value={f.type} onChange={(e) => patch({ general: { ...form.general, fields: form.general.fields.map((x, j) => (j === i ? { ...x, type: e.target.value as 'YESNO' | 'TEXT' } : x)) } })} aria-label="Tipo de respuesta">
-                    <option value="YESNO">Sí / No</option>
-                    <option value="TEXT">Texto</option>
-                  </select>
-                  <button type="button" className="icon-btn" onClick={() => patch({ general: { ...form.general, fields: form.general.fields.filter((_, j) => j !== i) } })} aria-label="Quitar"><Trash2 size={16} /></button>
-                </div>
-              ))}
-              <div><button type="button" className="btn btn-sm btn-ghost" disabled={form.general.fields.length >= 12} onClick={() => patch({ general: { ...form.general, fields: [...form.general.fields, { key: slug(`dato ${form.general.fields.length + 1}`, form.general.fields.map((x) => x.key)), label: '', type: 'YESNO' }] } })}><Plus size={16} /> Agregar dato</button></div>
+              <FieldsEditor fields={form.general.fields} taken={fieldKeys} onChange={(fields) => patch({ general: { ...form.general, fields } })} />
+            </>
+          )}
+        </div>
+      </Card>
+
+      <Card>
+        <div className="stack">
+          <div>
+            <h2 className="h2">Datos adicionales del alumno</h2>
+            <p className="small muted">Otros datos que van al final del documento, antes de las firmas: domicilio, teléfono, cambio de domicilio. También se cargan en la ficha del alumno, pestaña Boletín.</p>
+          </div>
+          <Toggle label="Incluir esta sección" checked={additional.enabled} onChange={(enabled) => patch({ additional: { ...additional, enabled } })} />
+          {additional.enabled && (
+            <>
+              <Field label="Título de la sección"><input className="input" maxLength={80} value={additional.title} onChange={(e) => patch({ additional: { ...additional, title: e.target.value } })} /></Field>
+              <FieldsEditor fields={additional.fields} taken={fieldKeys} onChange={(fields) => patch({ additional: { ...additional, fields } })} />
             </>
           )}
         </div>
@@ -379,12 +414,13 @@ export const ReportCardTab = () => {
         <div className="stack">
           <div>
             <h2 className="h2">Firmas y pie</h2>
-            <p className="small muted">Sale una línea para firmar y sellar a mano por cada firma, con el cargo y, si querés, el nombre aclarado.</p>
+            <p className="small muted">Sale una línea para firmar y sellar a mano por cada firma, con el cargo y, si querés, el nombre aclarado. Con «Docente del curso», el nombre sale solo en cada boletín: el de quien dicta más áreas en ese curso (la maestra de grado).</p>
           </div>
           {form.signatures.map((x, i) => (
             <div key={i} className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
               <input className="input grow" maxLength={60} placeholder="Cargo o rol, ej: Directora" value={x.label} onChange={(e) => patch({ signatures: form.signatures.map((y, j) => (j === i ? { ...y, label: e.target.value } : y)) })} />
-              <input className="input grow" maxLength={80} placeholder="Nombre (opcional)" value={x.name} onChange={(e) => patch({ signatures: form.signatures.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)) })} />
+              <input className="input grow" maxLength={80} placeholder={x.courseTeacher ? 'Sale el nombre del docente del curso' : 'Nombre (opcional)'} disabled={!!x.courseTeacher} value={x.courseTeacher ? '' : x.name} onChange={(e) => patch({ signatures: form.signatures.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)) })} />
+              <label className="row xs" style={{ gap: 4, whiteSpace: 'nowrap' }}><input type="checkbox" checked={!!x.courseTeacher} onChange={(e) => patch({ signatures: form.signatures.map((y, j) => (j === i ? { ...y, courseTeacher: e.target.checked, name: e.target.checked ? '' : y.name } : y)) })} /> Docente del curso</label>
               <button type="button" className="icon-btn" onClick={() => patch({ signatures: form.signatures.filter((_, j) => j !== i) })} aria-label="Quitar firma"><Trash2 size={16} /></button>
             </div>
           ))}
@@ -400,6 +436,8 @@ export const ReportCardTab = () => {
       </div>
 
       <IndicatorsEditor data={data} />
+
+      {can(Entity.GRADES, Action.READ) && <GradesCsvCard key={level.id} divisions={data.divisions} />}
 
       {can(Entity.GRADES, Action.READ) && (
         <Card>

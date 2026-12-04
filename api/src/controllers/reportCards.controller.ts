@@ -5,7 +5,7 @@ import { Division, Enrollment, GradingPeriod, IndicatorGrade, Level, ReportCardT
 import { asyncHandler, notFound, forbidden, badRequest } from '../lib/http';
 import { assertDivision, assertStudentAccess, studentDivisionId, teaches, SchoolSession } from '../services/schoolSession';
 import { normalizeEntry } from '../services/grades';
-import { REPORT_CARD_PRESETS, buildReportCards, indicatorsForDivision, templateFor } from '../services/reportCards';
+import { REPORT_CARD_PRESETS, buildReportCards, indicatorsForDivision, reportDataKeys, templateFor } from '../services/reportCards';
 import { audit } from '../services/audit';
 import { Entity, Action } from '../constants/permissions';
 import { indicatorSaveBody, indicatorSheetQuery, saveIndicators as saveIndicatorsSchema, saveReportData as saveReportDataSchema, reportCardConfig } from '../validators/grades.validator';
@@ -237,7 +237,7 @@ export const saveReportData = asyncHandler(async (req, res) => {
   const body = req.body as z.infer<typeof saveReportDataSchema.body>;
   const division = await Division.findByPk(divisionId, { attributes: ['id', 'levelId'] });
   const { config } = await templateFor(division!.levelId as number);
-  const keys = new Set(config.general.fields.map((f) => f.key));
+  const keys = reportDataKeys(config);
   const general = Object.fromEntries(Object.entries(body.general).filter(([k, v]) => keys.has(k) && v !== ''));
   const subjectIds = new Set((await TeachingAssignment.findAll({ where: { divisionId }, attributes: ['subjectId'], raw: true })).map((a) => a.subjectId as number));
   const ppiSubjectIds = [...new Set(body.ppiSubjectIds)].filter((id) => subjectIds.has(id));

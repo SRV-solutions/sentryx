@@ -8,7 +8,19 @@ export interface ScaleBand {
   max: number;
   /** Texto de la tabla "Descripción de la escala" del boletín. */
   description?: string | null;
+  /** Agrupación en la tabla de la escala: "Aprobado", "Desaprobado". Rangos seguidos con el mismo grupo comparten celda. */
+  group?: string | null;
 }
+
+/** Dato por alumno que define el colegio (pregunta de Sí / No o texto libre). */
+export interface ReportField {
+  key: string;
+  label: string;
+  type: 'YESNO' | 'TEXT';
+}
+
+/** Claves reservadas de los datos del alumno para el cuadro de ingreso y egreso (las del colegio nunca empiezan con "_"). */
+export const ENTRY_EXIT_KEYS = ['_entry_school', '_entry_date', '_exit_date'] as const;
 
 /**
  * Diseño del boletín de un nivel: qué secciones lleva y con qué textos. Lo arma la conducción o secretaría.
@@ -30,7 +42,9 @@ export interface ReportCardConfig {
   /** Mostrar la tabla que explica la escala. */
   showScale: boolean;
   /** Datos por alumno que carga el colegio: "¿Promocionó con acompañamiento?", "¿Posee apoyos?"… */
-  general: { enabled: boolean; title: string; fields: Array<{ key: string; label: string; type: 'YESNO' | 'TEXT' }> };
+  general: { enabled: boolean; title: string; fields: ReportField[] };
+  /** Otros datos por alumno que van al final del documento: domicilio, teléfono, cambio de domicilio… */
+  additional: { enabled: boolean; title: string; fields: ReportField[] };
   /** Marca de Proyecto Pedagógico Individual (PPI) por área. */
   ppi: boolean;
   /** Criterios de cada área debajo de su nota. */
@@ -42,12 +56,12 @@ export interface ReportCardConfig {
   /** Columna de nota final. */
   finalColumn: boolean;
   observations: boolean;
-  /** Cuadros en blanco de ingreso/egreso, cambios de escuela y datos adicionales. */
+  /** Cuadros de ingreso/egreso (con lo cargado en la ficha del alumno) y de cambios de escuela (en blanco, lleva firma). */
   entryExit: boolean;
   /** Textos propios del colegio al final. */
   blocks: Array<{ title: string; text: string }>;
-  /** Líneas de firma: cargo o rol y, si quieren, el nombre aclarado. */
-  signatures: Array<{ label: string; name: string }>;
+  /** Líneas de firma: cargo o rol y, si quieren, el nombre aclarado. courseTeacher: el nombre sale solo, del docente del curso. */
+  signatures: Array<{ label: string; name: string; courseTeacher?: boolean }>;
   footer: string;
 }
 
@@ -159,7 +173,7 @@ export class StudentReportData extends Model<InferAttributes<StudentReportData>,
   declare schoolId: ForeignKey<number>;
   declare studentId: ForeignKey<number>;
   declare academicYearId: ForeignKey<number>;
-  /** clave del campo (config.general.fields[].key) → respuesta. */
+  /** clave del campo (de general o additional, o una de ENTRY_EXIT_KEYS) → respuesta. */
   declare general: Record<string, string>;
   declare ppiSubjectIds: number[];
   declare updatedById: ForeignKey<number>;

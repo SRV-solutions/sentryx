@@ -121,7 +121,15 @@ export interface Structure { levels: Level[]; years: Array<{ id: number; year: n
 export interface GradeValue { numericValue: number | null; conceptualValue: string | null; narrative: string | null; observation: string | null; atRisk?: boolean }
 
 /** Nombre de un rango de nota numérica: 8 y 9 → "Avanzado". */
-export interface ScaleBand { label: string; min: number; max: number; description?: string | null }
+export interface ScaleBand { label: string; min: number; max: number; description?: string | null; /** "Aprobado" / "Desaprobado" en la tabla de la escala. */ group?: string | null }
+/** Dato por alumno que define el colegio. */
+export interface ReportField { key: string; label: string; type: 'YESNO' | 'TEXT' }
+/** Claves de los datos del alumno para el cuadro de ingreso y egreso. */
+export const ENTRY_EXIT_FIELDS = [
+  { key: '_entry_school', label: 'Escuela en la que inició el año' },
+  { key: '_entry_date', label: 'Fecha de ingreso' },
+  { key: '_exit_date', label: 'Fecha de egreso' },
+] as const;
 
 /** Diseño del boletín de un nivel (Administración → Boletín). Igual que ReportCardConfig del servidor. */
 export interface ReportCardConfig {
@@ -132,7 +140,9 @@ export interface ReportCardConfig {
   bands: ScaleBand[];
   labelOnlyYears: number[];
   showScale: boolean;
-  general: { enabled: boolean; title: string; fields: Array<{ key: string; label: string; type: 'YESNO' | 'TEXT' }> };
+  general: { enabled: boolean; title: string; fields: ReportField[] };
+  /** Otros datos por alumno, al final del documento (domicilio, teléfono…). Los diseños viejos no lo traen. */
+  additional?: { enabled: boolean; title: string; fields: ReportField[] };
   ppi: boolean;
   indicators: boolean;
   attitudinal: { enabled: boolean; title: string };
@@ -141,7 +151,7 @@ export interface ReportCardConfig {
   observations: boolean;
   entryExit: boolean;
   blocks: Array<{ title: string; text: string }>;
-  signatures: Array<{ label: string; name: string }>;
+  signatures: Array<{ label: string; name: string; /** El nombre sale solo: el docente del curso. */ courseTeacher?: boolean }>;
   footer: string;
 }
 
@@ -154,7 +164,7 @@ export interface ReportCard {
   academicYearId?: number;
   year?: number | null;
   school?: { name: string; cue: string | null; address: string | null; logoUrl: string | null };
-  division: { id: number; name: string; shift?: string | null; gradeYear?: number };
+  division: { id: number; name: string; shift?: string | null; gradeYear?: number; /** Docente del curso (quien dicta más áreas). */ teacher?: string | null };
   level: { id: number; name: string; type: LevelType; settings: LevelSettings };
   periods: Period[];
   rows: Array<{ subjectId: number; subject: string; grades: Record<number, GradeValue>; /** Promedio calculado o, con nota final a cargo de la docente, esa valoración (numérica o conceptual). */ final: number | string | null; finalApproved: boolean | null; ppi?: boolean; indicators?: IndicatorRow[] }>;
@@ -162,7 +172,7 @@ export interface ReportCard {
   finalMode?: 'MANUAL' | 'AVERAGE';
   /** Áreas que no son de una materia (convivencia, trabajo en el aula), con sus criterios. */
   attitudinal?: Array<IndicatorRow & { indicators: IndicatorRow[] }>;
-  /** Aspectos generales del alumno: clave del campo → respuesta. */
+  /** Datos del alumno para el boletín (aspectos generales, datos adicionales, ingreso y egreso): clave → respuesta. */
   general?: Record<string, string>;
   attendance?: { byPeriod: Record<number, { total: number; unjustified: number }>; total: number } | null;
   template?: ReportCardConfig;

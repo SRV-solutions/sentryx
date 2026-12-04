@@ -11,6 +11,7 @@ import { cleanupPendingUploads } from './services/files';
 import { reconcileAllSchools } from './services/billing';
 import { sendDueAnnouncements } from './services/announcementDispatch';
 import { purgeOldSessions } from './services/sessions';
+import { upgradeDemoSchools } from './services/demoReportBackfill';
 
 const start = async () => {
   await sequelize.authenticate();
@@ -52,6 +53,8 @@ const start = async () => {
   setInterval(() => sendDueAnnouncements().catch((err) => console.error('[announcements] scheduled', err)), 60_000).unref();
 
   server.listen(env.PORT, env.HOST, () => console.log(`Sentryx API en ${env.HOST}:${env.PORT}`));
+  // Colegios demo creados antes de los boletines de ejemplo: se completan una sola vez, sin demorar el arranque.
+  upgradeDemoSchools().catch((err) => console.error('[demo] boletines de ejemplo', err));
 
   const shutdown = () => {
     io?.close();

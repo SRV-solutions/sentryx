@@ -3,7 +3,9 @@ import {
   AcademicYear, Attendance, Division, Enrollment, Grade, GradingPeriod, IndicatorGrade, Level, ReportCardPublication,
   ReportCardTemplate, ReportIndicator, School, Student, StudentReportData, Subject, TeachingAssignment,
 } from '../models';
+import { ENTRY_EXIT_KEYS } from '../models/school/reportCards';
 import type { ReportCardConfig, ScaleBand } from '../models/school/reportCards';
+import { User } from '../models';
 import type { LevelType } from '../constants/school';
 import { isAtRisk } from './grades';
 import { resolveLogo } from './branding';
@@ -24,6 +26,7 @@ export const DEFAULT_REPORT_CARD_CONFIG: ReportCardConfig = {
   labelOnlyYears: [],
   showScale: false,
   general: { enabled: false, title: 'Aspectos generales', fields: [] },
+  additional: { enabled: false, title: 'Datos adicionales', fields: [] },
   ppi: false,
   indicators: true,
   attitudinal: { enabled: true, title: 'Valoraciones actitudinales' },
@@ -46,8 +49,17 @@ export const mergeConfig = (stored?: Partial<ReportCardConfig> | null): ReportCa
   ...(stored ?? {}),
   institutional: { ...DEFAULT_REPORT_CARD_CONFIG.institutional, ...(stored?.institutional ?? {}) },
   general: { ...DEFAULT_REPORT_CARD_CONFIG.general, ...(stored?.general ?? {}) },
+  additional: { ...DEFAULT_REPORT_CARD_CONFIG.additional, ...(stored?.additional ?? {}) },
   attitudinal: { ...DEFAULT_REPORT_CARD_CONFIG.attitudinal, ...(stored?.attitudinal ?? {}) },
 });
+
+/** Claves de los datos del alumno que usa un diseño: las de sus secciones activas y, si lleva el cuadro, las de ingreso y egreso. */
+export const reportDataKeys = (config: ReportCardConfig) =>
+  new Set<string>([
+    ...(config.general.enabled ? config.general.fields.map((f) => f.key) : []),
+    ...(config.additional.enabled ? config.additional.fields.map((f) => f.key) : []),
+    ...(config.entryExit ? ENTRY_EXIT_KEYS : []),
+  ]);
 
 export const templateFor = async (levelId: number) => {
   const template = await ReportCardTemplate.findOne({ where: { levelId } });
@@ -99,11 +111,11 @@ export const REPORT_CARD_PRESETS: ReportCardPreset[] = [
       cover: true,
       institutional: { enabled: true, title: 'Nuestra escuela tiene como ideal', text: '' },
       bands: [
-        { label: 'Destacado', min: 10, max: 10, description: 'Se apropió de los contenidos y los integra de manera sobresaliente.' },
-        { label: 'Avanzado', min: 8, max: 9.99, description: 'Se apropió de los contenidos y los integra de manera muy satisfactoria.' },
-        { label: 'Alcanzado', min: 6, max: 7.99, description: 'Se apropió de los contenidos y los integra de manera satisfactoria.' },
-        { label: 'En proceso', min: 4, max: 5.99, description: 'Se apropió de algunos contenidos esenciales; necesita más tiempo y apoyos para avanzar.' },
-        { label: 'No alcanzó los objetivos', min: 1, max: 3.99, description: 'Todavía no se apropió de los contenidos esenciales; requiere acompañamiento específico.' },
+        { label: 'Destacado', min: 10, max: 10, description: 'Se apropió de los contenidos y los integra de manera sobresaliente.', group: 'Aprobado' },
+        { label: 'Avanzado', min: 8, max: 9.99, description: 'Se apropió de los contenidos y los integra de manera muy satisfactoria.', group: 'Aprobado' },
+        { label: 'Alcanzado', min: 6, max: 7.99, description: 'Se apropió de los contenidos y los integra de manera satisfactoria.', group: 'Aprobado' },
+        { label: 'En proceso', min: 4, max: 5.99, description: 'Se apropió de algunos contenidos esenciales; necesita más tiempo y apoyos para avanzar.', group: 'Aprobado' },
+        { label: 'No alcanzó los objetivos', min: 1, max: 3.99, description: 'Todavía no se apropió de los contenidos esenciales; requiere acompañamiento específico.', group: 'Desaprobado' },
       ],
       // Primer ciclo (1º a 3º): solo la valoración conceptual.
       labelOnlyYears: [1, 2, 3],
@@ -117,11 +129,20 @@ export const REPORT_CARD_PRESETS: ReportCardPreset[] = [
           { key: 'cuales', label: '¿Cuáles?', type: 'TEXT' },
         ],
       },
+      additional: {
+        enabled: true,
+        title: 'Datos adicionales',
+        fields: [
+          { key: 'domicilio', label: 'Domicilio', type: 'TEXT' },
+          { key: 'telefono', label: 'Teléfono', type: 'TEXT' },
+          { key: 'cambio_domicilio', label: 'Cambio de domicilio', type: 'TEXT' },
+        ],
+      },
       ppi: true,
       attendance: true,
       finalColumn: false,
       entryExit: true,
-      signatures: [{ label: 'Director/a', name: '' }, { label: 'Docente', name: '' }, ...FAMILY_SIGNATURES, { label: 'Firma del estudiante', name: '' }],
+      signatures: [{ label: 'Director/a', name: '' }, { label: 'Docente', name: '', courseTeacher: true }, ...FAMILY_SIGNATURES, { label: 'Firma del estudiante', name: '' }],
     },
   },
   {
@@ -212,7 +233,7 @@ export const buildReportCards = async (opts: { divisionId: number; studentIds: n
     School.findByPk(division.schoolId as number, { attributes: ['id', 'name', 'cue', 'address', 'logoUrl'] }),
     AcademicYear.findByPk(division.academicYearId as number, { attributes: ['id', 'year'] }),
     GradingPeriod.findAll({ where: { levelId: level.id, academicYearId: division.academicYearId }, order: [['order', 'ASC']] }),
-    TeachingAssignment.findAll({ where: { divisionId: division.id }, include: [{ model: Subject, attributes: ['id', 'name'] }] }),
+    TeachingAssignment.findAll({ where: { divisionId: division.id }, include: [{ model: Subject, attributes: ['id', 'name'] }, { model: User, as: 'Teacher', attributes: ['id', 'firstName', 'lastName'] }] }),
     Grade.findAll({ where: { studentId: opts.studentIds, divisionId: division.id } }),
     ReportCardPublication.findAll({ where: { divisionId: division.id }, attributes: ['periodId', 'publishedAt'], raw: true }),
     templateFor(level.id),
@@ -249,6 +270,15 @@ export const buildReportCards = async (opts: { divisionId: number; studentIds: n
   const finalPeriod = periods.find((p) => p.isFinal) ?? null;
   const finalSourceIds = summaryPeriodIds.length ? summaryPeriodIds : numericPeriodIds;
   const logoUrl = school ? await resolveLogo(school) : null;
+  const dataKeys = reportDataKeys(config);
+  // Docente del curso: quien dicta más áreas en él (la maestra de grado en Primaria e Inicial). Con empate, ninguno.
+  const perTeacher = new Map<number, { name: string; count: number }>();
+  assignments.forEach((a) => {
+    const t = (a as unknown as { Teacher?: { id: number; firstName: string; lastName: string } }).Teacher;
+    if (t) perTeacher.set(t.id, { name: `${t.firstName} ${t.lastName}`.trim(), count: (perTeacher.get(t.id)?.count ?? 0) + 1 });
+  });
+  const ranked = [...perTeacher.values()].sort((a, b) => b.count - a.count);
+  const courseTeacher = ranked.length && (ranked.length === 1 || ranked[0].count > ranked[1].count) ? ranked[0].name : null;
   const round = (n: number) => Math.round(n * 100) / 100;
 
   return students.map((student) => {
@@ -320,13 +350,13 @@ export const buildReportCards = async (opts: { divisionId: number; studentIds: n
       academicYearId: division.academicYearId as number,
       year: year?.year ?? null,
       school: { name: school?.name ?? '', cue: school?.cue ?? null, address: school?.address ?? null, logoUrl },
-      division: { id: division.id, name: division.name, shift: division.shift, gradeYear: division.gradeYear },
+      division: { id: division.id, name: division.name, shift: division.shift, gradeYear: division.gradeYear, teacher: courseTeacher },
       level: { id: level.id, name: level.name, type: level.type, settings: level.settings },
       periods: visiblePeriods.map((p) => ({ id: p.id, name: p.name, groupName: p.groupName, kind: p.kind, closed: !!p.closedAt, published: publishedIds.has(p.id), summaryOf: p.summaryOf ?? null, isFinal: !!p.isFinal })),
       finalMode: (finalPeriod ? 'MANUAL' : 'AVERAGE') as 'MANUAL' | 'AVERAGE',
       rows,
       attitudinal,
-      general: config.general.enabled ? (data?.general ?? {}) : {},
+      general: Object.fromEntries(Object.entries(data?.general ?? {}).filter(([k]) => dataKeys.has(k))),
       attendance,
       template: config,
     };

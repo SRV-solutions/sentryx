@@ -3,9 +3,11 @@
  * abrirlos e imprimirlos apenas se crea el colegio.
  *
  *  - Inicial: informe evaluativo con carátula, mensaje a las familias, informe escrito y criterios con escala de logro.
- *  - Primario: documento completo (carátula, hoja institucional con la escala, aspectos generales, áreas con
- *    criterios y PPI, valoraciones actitudinales, inasistencias) con cuatro bimestres numéricos y la nota final
- *    como valoración integral de la docente. De 1º a 3º sale solo el nombre del rango; de 4º en adelante, "8 - Avanzado".
+ *  - Primario: documento completo (carátula, hoja institucional con la escala y su columna de aprobado /
+ *    desaprobado, aspectos generales, áreas con criterios y PPI, valoraciones actitudinales, inasistencias, ingreso
+ *    y egreso, datos adicionales y firma con el nombre de la docente del curso) con cuatro bimestres numéricos y la
+ *    nota final como valoración integral de la docente. De 1º a 3º sale solo el nombre del rango; de 4º en adelante,
+ *    "8 - Avanzado".
  *  - Secundario: bimestres agrupados en cuatrimestres con nota de cierre, nota final calculada, observaciones y
  *    un texto propio del colegio.
  *
@@ -87,7 +89,8 @@ export const demoGrade = (o: { periods: PeriodLike[]; period: PeriodLike; studen
 export const setupDemoGrading = async (schoolId: number, year: M.AcademicYear, levels: Partial<Record<LevelType, M.Level>>) => {
   const primario = levels.PRIMARIO;
   if (primario) {
-    await primario.update({ settings: { ...primario.settings, gradingMode: 'NUMERIC' } });
+    // Se aprueba con 4, como en la escala del modelo («En proceso» ya es aprobado).
+    await primario.update({ settings: { ...primario.settings, gradingMode: 'NUMERIC', passingGrade: 4 } });
     if (year.startDate && year.endDate) await applyGradingScheme(schoolId, year.id, 'BIMESTRAL', suggestRanges(year.startDate, year.endDate, 4), [primario.id]);
   }
   const periods = new Map<LevelType, M.GradingPeriod[]>();
@@ -223,7 +226,7 @@ export const addDemoReportCards = async (o: {
   /** Docente de cada curso (carga las valoraciones actitudinales). */
   homeroomOf: Map<number, number>;
   authorId: number;
-  names?: { director?: string; rector?: string; preceptor?: string };
+  names?: { director?: string; rector?: string; preceptor?: string; /** Nombre del colegio: va en «Escuela en la que inició el año». */ school?: string };
   bulk: (model: never, rows: object[]) => Promise<unknown>;
 }) => {
   const grades: object[] = [];
@@ -276,10 +279,13 @@ export const addDemoReportCards = async (o: {
   }
   await o.bulk(M.IndicatorGrade as never, grades);
 
-  // Aspectos generales de Primario: un alumno por curso con apoyos y Proyecto Pedagógico Individual en Matemática.
+  // Datos del alumno en Primario: aspectos generales (un alumno por curso con apoyos y Proyecto Pedagógico Individual
+  // en Matemática), ingreso al colegio y datos adicionales. Domicilios y teléfonos inventados.
   const primario = o.levels.PRIMARIO;
   if (primario) {
     const math = o.subjects.find((s) => s.levelId === primario.id && s.name === 'Matemática');
+    const entryDate = o.year.startDate ? o.year.startDate.split('-').reverse().join('/') : '';
+    const STREETS = ['Los Aromos', 'Las Acacias', 'Los Ceibos', 'Los Jazmines', 'Las Magnolias', 'Los Tilos', 'Los Paraísos'];
     await o.bulk(
       M.StudentReportData as never,
       o.students
@@ -288,7 +294,12 @@ export const addDemoReportCards = async (o: {
           const supported = s.seat === 4;
           return {
             schoolId: o.schoolId, studentId: s.id, academicYearId: o.year.id,
-            general: { promocion: 'No', apoyos: supported ? 'Sí' : 'No', ...(supported ? { cuales: 'Maestra de apoyo a la inclusión' } : {}) },
+            general: {
+              promocion: 'No', apoyos: supported ? 'Sí' : 'No', ...(supported ? { cuales: 'Maestra de apoyo a la inclusión' } : {}),
+              ...(o.names?.school ? { _entry_school: o.names.school } : {}), ...(entryDate ? { _entry_date: entryDate } : {}),
+              domicilio: `${STREETS[s.id % STREETS.length]} ${100 + ((s.id * 37) % 1900)} (domicilio de ejemplo)`,
+              telefono: `11 5555-${String(1000 + ((s.id * 13) % 9000))}`,
+            },
             ppiSubjectIds: supported && math ? [math.id] : [],
             updatedById: o.authorId,
           };

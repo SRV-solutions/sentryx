@@ -2,7 +2,8 @@
  * Parser CSV mínimo (sin dependencias). Detecta separador ";" (Excel en español) o ",".
  * Soporta comillas dobles y saltos de línea dentro de campos entrecomillados.
  */
-export function parseCSV(text: string): Record<string, string>[] {
+/** Filas del archivo tal como vienen (la primera es el encabezado), sin las líneas vacías. */
+export function parseCSVRows(text: string): string[][] {
   const clean = text.replace(/^﻿/, '');
   const firstLine = clean.split(/\r?\n/, 1)[0] ?? '';
   const sep = (firstLine.match(/;/g)?.length ?? 0) > (firstLine.match(/,/g)?.length ?? 0) ? ';' : firstLine.includes('\t') ? '\t' : ',';
@@ -29,8 +30,11 @@ export function parseCSV(text: string): Record<string, string>[] {
   }
   row.push(field);
   if (row.some((v) => v.trim())) rows.push(row);
+  return rows;
+}
 
-  const [header, ...data] = rows;
+export function parseCSV(text: string): Record<string, string>[] {
+  const [header, ...data] = parseCSVRows(text);
   if (!header) return [];
   const keys = header.map((h) =>
     h
@@ -66,4 +70,17 @@ export const downloadText = (name: string, content: string, type = 'text/csv;cha
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+/**
+ * Texto de un CSV elegido por la persona. Excel en Windows suele guardarlo en Windows-1252 en vez de UTF-8:
+ * si no es UTF-8 válido se lee con esa codificación, así los acentos y las eñes llegan bien.
+ */
+export const readCsvFile = async (file: File) => {
+  const bytes = await file.arrayBuffer();
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
 };
