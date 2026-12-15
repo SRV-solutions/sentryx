@@ -29,6 +29,7 @@ import { SchoolContract } from './school/contracts';
 import { PaymentAccount, FeeBatch, FeeCharge, PaymentProof } from './school/payments';
 import { EnrollmentCertificate, ConsentForm, ConsentResponse } from './school/documents';
 import { ReportCardTemplate, ReportIndicator, IndicatorGrade, StudentReportData } from './school/reportCards';
+import { PoeSheet, PoeEntry } from './school/poe';
 import { StaffPosition, PayrollReceipt } from './school/staff';
 import { TeacherAbsence } from './school/absences';
 import { SchoolEvent, EventManager, EventPost } from './school/events';
@@ -216,5 +217,5 @@ export {
   PlanAssignment, PlanRequest, StaffPosition, PayrollReceipt, TeacherAbsence, SchoolEvent, EventManager, EventPost,
   SubjectProgram, ProgramUnit, Quiz, QuizAssignment, QuizAttempt, LiveGame, LivePlayer, LiveAnswer,
   ConductRecord, SchoolContract, PaymentAccount, FeeBatch, FeeCharge, PaymentProof, EnrollmentCertificate, ConsentForm, ConsentResponse,
-  ReportCardTemplate, ReportIndicator, IndicatorGrade, StudentReportData,
+  ReportCardTemplate, ReportIndicator, IndicatorGrade, StudentReportData, PoeSheet, PoeEntry,
 };

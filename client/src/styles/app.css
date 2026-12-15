@@ -531,3 +531,59 @@ body { overflow-wrap: break-word; }
 .matrix th.crit { min-width: 92px; max-width: 150px; font-size: 11px; text-transform: none; letter-spacing: 0; vertical-align: bottom; font-weight: 600; }
 .matrix th.crit.area { color: var(--text); font-weight: 800; }
 .matrix td .input, .matrix td .select { min-height: 36px; padding: 4px 6px; text-align: center; font-weight: 700; }
+
+/* ---------- POE (diciembre y febrero): carga de la planilla ---------- */
+.poe-class { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.poe-class .input { width: 160px; }
+.poe-class .select { width: 84px; }
+.poe-student { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.poe-student:last-child { border-bottom: 0; }
+.poe-student.poe-flag { border-left: 4px solid var(--brand-orange); }
+.poe-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.poe-fields > label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-3); min-width: 0; }
+.poe-fields .select, .poe-fields .input { min-height: 42px; padding: 6px 10px; }
+.poe-mark-ok { background: var(--ok-bg); color: var(--ok); font-weight: 700; }
+.poe-mark-off { background: var(--danger-bg); color: var(--danger); font-weight: 700; }
+.poe-mark-part { background: var(--warn-bg); color: var(--warn); font-weight: 700; }
+/* Las opciones de la lista desplegable van con los colores del tema, no con el de la marca elegida. */
+.poe-fields option { background: var(--surface); color: var(--text); font-weight: 500; }
+
+/* ---------- POE: planilla de la materia (apaisada) y fichas volantes ---------- */
+/* Ancho completo: dentro de .stack-lg (columna flexible) la hoja se achicaba al contenido y se imprimía angosta. */
+.doc-paper.poe-sheet, .doc-paper.poe-cards { width: 100%; }
+.doc-paper.poe-sheet { max-width: 1123px; padding: 32px 36px; }
+.poe-sheet-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; margin-bottom: 12px; }
+.poe-sheet-title { margin: 4px 0 2px; font-size: 19px; font-weight: 800; text-transform: uppercase; }
+.poe-sheet-side { display: flex; flex-direction: column; text-align: right; font-size: 11.5px; color: #444; }
+.poe-sheet-side b { font-size: 16px; color: #111; }
+.poe-table th, .poe-table td { border-color: #8d8d98; padding: 4px 5px; }
+.poe-table .poe-name { width: 24%; }
+.poe-table .poe-date { min-width: 34px; white-space: nowrap; font-size: 10.5px; padding: 3px 2px; }
+.poe-table .poe-date small { display: block; font-size: 9px; font-weight: 500; color: #555; }
+.poe-table .poe-narrow { width: 64px; text-align: center; font-size: 10px; line-height: 1.2; }
+.poe-table .poe-block { border-left: 2px solid #111; }
+.poe-table tbody td { height: 24px; }
+.poe-number { display: inline-block; min-width: 22px; color: #555; }
+.poe-not-regular td { background: #ffd08a; }
+.poe-legend { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 10px; font-size: 10.5px; color: #444; break-inside: avoid; }
+.poe-swatch { display: inline-block; width: 14px; height: 10px; background: #ffd08a; border: 1px solid #8d8d98; }
+.rc-signatures.poe-signature { justify-content: flex-end; margin-top: 44px; }
+.rc-signatures.poe-signature > div { flex: 0 0 220px; }
+.poe-card { break-inside: avoid; }
+.poe-card + .poe-card { margin-top: 26px; padding-top: 26px; border-top: 1px dashed #9a9aa5; }
+.poe-card-title { margin: 4px 0 10px; font-size: 16px; font-weight: 800; }
+.poe-card-data { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-bottom: 10px; font-size: 13px; }
+.poe-card-name { flex: 1 1 100%; }
+.poe-card-table th, .poe-card-table td { border-color: #8d8d98; }
+.poe-card-table td { height: 29px; padding: 4px 8px; }
+.poe-card-table .poe-sign { width: 26%; }
+@media (max-width: 640px) {
+  /* La hoja se desplaza de costado dentro de su recuadro, sin ensanchar la página. */
+  .doc-paper.poe-sheet, .doc-paper.poe-cards { max-width: 100%; padding: 20px 14px; }
+  .poe-sheet .poe-table { min-width: 860px; }
+  .poe-card-table { min-width: 560px; }
+}
+@media print {
+  .doc-paper.poe-sheet { max-width: none; padding: 0; }
+  .poe-not-regular td, .poe-swatch { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

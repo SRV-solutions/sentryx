@@ -17,6 +17,7 @@ import studentsRoutes from './students.routes';
 import conductRoutes from './conduct.routes';
 import peopleRoutes from './people.routes';
 import gradesRoutes from './grades.routes';
+import poeRoutes from './poe.routes';
 import attendanceRoutes from './attendance.routes';
 import alertsRoutes from './alerts.routes';
 import announcementsRoutes from './announcements.routes';
@@ -79,6 +80,7 @@ school.use(conductRoutes); // /students/:id/conduct (convivencia); antes de stud
 school.use(studentsRoutes);
 school.use(peopleRoutes);
 school.use('/grades', gradesRoutes);
+school.use('/poe', poeRoutes);
 school.use(statsRoutes);
 school.use(attendanceRoutes);
 school.use(alertsRoutes);

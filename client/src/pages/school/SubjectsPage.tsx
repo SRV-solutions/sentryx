@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpenCheck, ChevronRight, Lock } from 'lucide-react';
+import { BookOpenCheck, ChevronRight, ClipboardList, Lock } from 'lucide-react';
 import { apiGet } from '../../lib/api';
 import { useSchool } from '../../school/SchoolContext';
 import { Empty, ErrorBox, PageHeader, Skeleton, Tabs, Badge } from '../../ui';
@@ -47,7 +47,11 @@ export default function SubjectsPage() {
 
   return (
     <div className="stack">
-      <PageHeader title="Materias" subtitle="Cargá notas y seguí el estado académico de tus cursos." />
+      <PageHeader
+        title="Materias"
+        subtitle="Cargá notas y seguí el estado académico de tus cursos."
+        actions={session?.levels?.some((l) => l.type === 'SECUNDARIO') ? <Link to="/poe" className="btn btn-sm btn-ghost"><ClipboardList size={16} /> POE: diciembre y febrero</Link> : undefined}
+      />
       {tabs.length > 1 && <Tabs value={view} onChange={setView} items={tabs} />}
       {view === 'assign' && <AssignmentsByDivision />}
       {view !== 'assign' && q.error && <ErrorBox error={q.error} retry={() => q.refetch()} />}

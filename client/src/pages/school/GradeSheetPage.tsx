@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Save, Lock, Unlock, Send, MessageSquarePlus, MessageSquare, ListChecks, Printer, Check } from 'lucide-react';
+import { ArrowLeft, Check, ClipboardList, ListChecks, Lock, MessageSquare, MessageSquarePlus, Printer, Save, Send, Unlock } from 'lucide-react';
 import { apiGet, apiSend } from '../../lib/api';
 import { useSchool } from '../../school/SchoolContext';
 import { Avatar, Badge, Chips, ErrorBox, Skeleton, useToast, fullName, Sheet, Field } from '../../ui';
@@ -182,6 +182,16 @@ export default function GradeSheetPage() {
           <div className="grow">
             <div className="h3">Criterios del área ({d.indicatorCount})</div>
             <div className="xs muted">Además de esta nota, el boletín lleva la valoración de cada criterio. Se cargan en su planilla.</div>
+          </div>
+        </Link>
+      )}
+
+      {d.level.type === 'SECUNDARIO' && (
+        <Link to={`/materias/${divisionId}/${subjectId}/poe`} className="card card-link card-pad row" style={{ gap: 10 }}>
+          <ClipboardList size={20} className="accent" />
+          <div className="grow">
+            <div className="h3">POE: diciembre y febrero</div>
+            <div className="xs muted">Asistencia por hora y calificación (EP o nota) de quienes van al Período de Orientación y Evaluación.</div>
           </div>
         </Link>
       )}

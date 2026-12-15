@@ -197,6 +197,11 @@ const splitSubjectByYear = async (schoolId: number, subject: Subject) => {
            AND NOT EXISTS (SELECT 1 FROM "Grade" x WHERE x."studentId" = g."studentId" AND x."periodId" = g."periodId" AND x."subjectId" = :to)`,
         { replacements: rep, transaction }
       );
+      await sequelize.query(
+        `UPDATE "PoeSheet" p SET "subjectId" = :to WHERE p."subjectId" = :from AND p."divisionId" IN (:divisionIds)
+           AND NOT EXISTS (SELECT 1 FROM "PoeSheet" x WHERE x."divisionId" = p."divisionId" AND x."subjectId" = :to)`,
+        { replacements: rep, transaction }
+      );
       for (const table of ['ClassroomPost', 'FileAsset', 'SubjectProgram', 'Channel']) {
         await sequelize.query(`UPDATE "${table}" SET "subjectId" = :to WHERE "subjectId" = :from AND "divisionId" IN (:divisionIds)`, { replacements: rep, transaction });
       }

@@ -602,6 +602,13 @@ const migrations: Array<{
       await q(`UPDATE "ChannelMessage" SET body = replace(body, :from, :to) WHERE body LIKE :like`, { from: "completas. \u{1F4DA}", to: "completas.", like: "%tienen que estar completas. \u{1F4DA}" });
     },
   },
+  {
+    // POE (diciembre y febrero): planilla por materia y curso, con asistencia por hora y calificación de cada estudiante.
+    name: "2026-12-15-poe",
+    up: async () => {
+      for (const model of [M.PoeSheet, M.PoeEntry]) await (model as unknown as { sync: () => Promise<unknown> }).sync();
+    },
+  },
 ];
 
 const run = async () => {

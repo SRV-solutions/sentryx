@@ -35,6 +35,10 @@ const AdminPage = lazy(() => import('./pages/school/AdminPage'));
 const ReportCardPrintPage = lazy(() => import('./pages/school/ReportCardPrintPage'));
 const DivisionReportCardsPage = lazy(() => import('./pages/school/DivisionReportCardsPage'));
 const IndicatorSheetPage = lazy(() => import('./pages/school/IndicatorSheetPage'));
+const PoePage = lazy(() => import('./pages/school/PoePage'));
+const PoeSheetPage = lazy(() => import('./pages/school/PoeSheetPage'));
+const PoeSheetPrintPage = lazy(() => import('./pages/school/PoeSheetPrintPage'));
+const PoeCardsPage = lazy(() => import('./pages/school/PoeCardsPage'));
 const ClassroomsPage = lazy(() => import('./pages/school/ClassroomsPage'));
 const ClassroomPage = lazy(() => import('./pages/school/ClassroomPage'));
 const FilesPage = lazy(() => import('./pages/school/FilesPage'));
@@ -175,6 +179,11 @@ export default function App() {
             <Route path="/materias" element={<Need any={[[Entity.GRADES, Action.UPDATE], [Entity.GRADES, Action.READ]]}><SubjectsPage /></Need>} />
             <Route path="/materias/:divisionId/:subjectId" element={<Need any={[[Entity.GRADES, Action.UPDATE], [Entity.GRADES, Action.READ]]}><GradeSheetPage /></Need>} />
             <Route path="/materias/:divisionId/:subjectId/criterios" element={<Need any={[[Entity.GRADES, Action.UPDATE], [Entity.GRADES, Action.READ]]}><IndicatorSheetPage /></Need>} />
+            {/* POE (diciembre y febrero): planilla por materia y fichas volantes. */}
+            <Route path="/poe" element={<Need any={[[Entity.GRADES, Action.UPDATE], [Entity.GRADES, Action.READ]]}><PoePage /></Need>} />
+            <Route path="/poe/fichas/:divisionId" element={<Need perm={[Entity.GRADES, Action.READ]}><PoeCardsPage /></Need>} />
+            <Route path="/materias/:divisionId/:subjectId/poe" element={<Need any={[[Entity.GRADES, Action.UPDATE], [Entity.GRADES, Action.READ]]}><PoeSheetPage /></Need>} />
+            <Route path="/materias/:divisionId/:subjectId/poe/imprimir" element={<Need any={[[Entity.GRADES, Action.UPDATE], [Entity.GRADES, Action.READ]]}><PoeSheetPrintPage /></Need>} />
             <Route path="/valoraciones/:divisionId" element={<Need any={[[Entity.GRADES, Action.UPDATE], [Entity.GRADES, Action.READ]]}><IndicatorSheetPage /></Need>} />
             <Route path="/asistencia" element={<Need perm={[Entity.ATTENDANCE, Action.UPDATE]}><AttendancePage /></Need>} />
             <Route path="/estadisticas" element={<Need any={[[Entity.ATTENDANCE, Action.READ], [Entity.GRADES, Action.READ]]}><StatsPage /></Need>} />
