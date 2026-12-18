@@ -30,6 +30,7 @@ import dashboardRoutes from './dashboard.routes';
 import billingRoutes from './billing.routes';
 import auditRoutes from './audit.routes';
 import academicRoutes from './academic.routes';
+import promotionRoutes from './promotion.routes';
 import supportRoutes from './support.routes';
 import plansRoutes from './plans.routes';
 import staffRecordsRoutes from './staffRecords.routes';
@@ -75,6 +76,7 @@ school.use(nonStaffWriteGuard);
 school.use(schoolRoutes);
 school.use(structureRoutes);
 school.use(academicRoutes); // antes de students: /students/transfer no debe tomarse como /students/:id
+school.use(promotionRoutes); // OK docente del cierre de año y materias pendientes
 school.use(staffRoutes);
 school.use(conductRoutes); // /students/:id/conduct (convivencia); antes de students por claridad
 school.use(studentsRoutes);

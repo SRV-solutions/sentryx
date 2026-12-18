@@ -121,6 +121,11 @@ export class Division extends Model<InferAttributes<Division>, InferCreationAttr
   declare gradeYear: number;
   declare section: string | null;
   declare shift: string | null;
+  /**
+   * Docente a cargo del curso (la maestra de grado o de sala): da el OK de promoción de sus alumnos y firma el boletín.
+   * Sin designar, se toma a quien dicta más áreas en el curso.
+   */
+  declare homeroomTeacherId: CreationOptional<number | null>;
   declare Level?: NonAttribute<Level>;
 }
 
@@ -131,6 +136,7 @@ Division.init(
     gradeYear: { type: DataTypes.INTEGER, allowNull: false },
     section: { type: DataTypes.STRING(20), allowNull: true },
     shift: { type: DataTypes.STRING(30), allowNull: true },
+    homeroomTeacherId: { type: DataTypes.INTEGER, allowNull: true },
   },
   {
     sequelize,
@@ -149,6 +155,8 @@ export class Subject extends Model<InferAttributes<Subject>, InferCreationAttrib
   declare code: string | null;
   /** Año al que corresponde (null = todos los años del nivel). */
   declare gradeYear: number | null;
+  /** Carga horaria semanal (horas cátedra). La usa la regla de promoción por carga horaria; sin dato, no cuenta como materia de mucha carga. */
+  declare weeklyHours: CreationOptional<number | null>;
   declare active: CreationOptional<boolean>;
 }
 
@@ -158,6 +166,7 @@ Subject.init(
     name: { type: DataTypes.STRING(100), allowNull: false },
     code: { type: DataTypes.STRING(20), allowNull: true },
     gradeYear: { type: DataTypes.INTEGER, allowNull: true },
+    weeklyHours: { type: DataTypes.DECIMAL(4, 1), allowNull: true, get() { const v = this.getDataValue('weeklyHours'); return v === null || v === undefined ? null : Number(v); } },
     active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
   },
   { sequelize, modelName: 'Subject', tableName: 'Subject', timestamps: false, indexes: [{ fields: ['schoolId', 'levelId'] }] }

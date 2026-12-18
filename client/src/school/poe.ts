@@ -36,6 +36,8 @@ export interface PoeSheetData {
   canEdit: boolean;
   canPrintCards: boolean;
   classes: PoeClasses;
+  /** Alumno → nota con la que aprueba, solo para quienes repiten y ya habían aprobado la materia. */
+  passingOverrides?: Record<number, number>;
   students: Array<PoeStudent & { lastGrade: { period: string; value: number | string; atRisk: boolean } | null }>;
   entries: PoeEntry[];
 }
@@ -46,7 +48,7 @@ export interface PoeCardsData {
   division: { id: number; name: string };
   passingGrade: number;
   subjects: Array<{ id: number; name: string; classes: PoeClasses }>;
-  students: Array<PoeStudent & { subjects: Record<number, { notRegular: boolean; blocks: PoeBlocks }> }>;
+  students: Array<PoeStudent & { subjects: Record<number, { notRegular: boolean; blocks: PoeBlocks; /** Repite y ya la había aprobado: aprueba con esta nota. */ passingGrade?: number }> }>;
 }
 
 export const EMPTY_BLOCK: PoeBlock = { attendance: {}, grade: null, gradedOn: null };

@@ -86,7 +86,8 @@ export const copyDivisionsToYear = async (schoolId: number, fromYearId: number, 
   for (const division of source) {
     if (existing.has(`${division.levelId}:${division.name.toLowerCase()}`)) continue;
     const copy = await Division.create(
-      { schoolId, levelId: division.levelId, academicYearId: toYearId, name: division.name, gradeYear: division.gradeYear, section: division.section, shift: division.shift },
+      // Con los docentes copiados, la docente a cargo del curso también sigue (se puede cambiar después).
+      { schoolId, levelId: division.levelId, academicYearId: toYearId, name: division.name, gradeYear: division.gradeYear, section: division.section, shift: division.shift, homeroomTeacherId: copyAssignments ? division.homeroomTeacherId : null },
       { transaction }
     );
     created++;

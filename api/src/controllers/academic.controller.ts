@@ -175,6 +175,6 @@ export const getPromotionPlan = asyncHandler(async (req, res) => {
 
 // POST /promotions
 export const applyPromotion = asyncHandler(async (req, res) => {
-  const { targetYearId, moves } = req.body as { targetYearId: number; moves: Array<{ studentId: number; outcome: 'PROMOTED' | 'REPEATS' | 'GRADUATED'; targetDivisionId: number | null }> };
-  res.json(await promote(req.schoolSession!, targetYearId, moves));
+  const { targetYearId, moves, allowMissingProposals } = req.body as { targetYearId: number; moves: Array<{ studentId: number; outcome: 'PROMOTED' | 'REPEATS' | 'GRADUATED'; targetDivisionId: number | null }>; allowMissingProposals?: boolean };
+  res.json(await promote(req.schoolSession!, targetYearId, moves, { allowMissingProposals }));
 });

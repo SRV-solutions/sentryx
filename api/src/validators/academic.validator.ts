@@ -82,5 +82,7 @@ export const applyPromotion = {
       .array(z.object({ studentId: z.number().int(), outcome: z.enum(['PROMOTED', 'REPEATS', 'GRADUATED']), targetDivisionId: z.number().int().nullable() }))
       .min(1)
       .max(5000),
+    /** La conducción confirma que aplica aunque falte el OK docente de algún alumno de Inicial o Primario. */
+    allowMissingProposals: z.boolean().optional(),
   }),
 };

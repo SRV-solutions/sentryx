@@ -4,7 +4,8 @@ import { sequelize } from '../../config/database';
 /**
  * COBRO DE CUOTAS POR TRANSFERENCIA. La plata va directo a la cuenta del colegio: Sentryx nunca la toca.
  *  - PaymentAccount: los datos para transferir (uno por colegio; solo la Representante Legal los cambia).
- *  - FeeBatch: una emisión de cuotas ("Cuota de marzo", $X, vence el 10) para todo el colegio, niveles o cursos.
+ *  - FeeBatch: una emisión ("Cuota de marzo", "Matrícula 2027", "Campamento de 5º") para todo el colegio, niveles, cursos
+ *    o alumnos puntuales. Un cobro en varias cuotas son varias emisiones, una por vencimiento.
  *  - FeeCharge: lo que debe cada alumno por cada emisión (o un cargo suelto).
  *  - PaymentProof: el comprobante que sube una familia por una o varias cuotas; Administración lo aprueba o rechaza.
  */
@@ -51,13 +52,16 @@ PaymentAccount.init(
   { sequelize, modelName: 'PaymentAccount', tableName: 'PaymentAccount' }
 );
 
-/** Tipo de cargo: separa lo programático (cuota) de lo extraprogramático, como piden ARCA y los contadores. */
-export const FEE_KINDS = ['CUOTA', 'MATRICULA', 'EXTRAPROGRAMATICA', 'OTRO'] as const;
+/**
+ * Tipo de cargo: separa lo programático (cuota, matrícula) de lo demás, como piden ARCA y los contadores.
+ * SALIDA agrupa salidas, campamentos y viajes; OTRO es cualquier concepto que el colegio necesite cobrar.
+ */
+export const FEE_KINDS = ['CUOTA', 'MATRICULA', 'SALIDA', 'EXTRAPROGRAMATICA', 'OTRO'] as const;
 export type FeeKind = (typeof FEE_KINDS)[number];
 
-/** A quién se emite: todo el colegio, niveles o cursos del ciclo actual. */
+/** A quién se emite: todo el colegio, niveles, cursos o alumnos puntuales (ej: los que van al campamento) del ciclo actual. */
 export interface FeeAudience {
-  type: 'SCHOOL' | 'LEVEL' | 'DIVISION';
+  type: 'SCHOOL' | 'LEVEL' | 'DIVISION' | 'STUDENTS';
   ids: number[];
 }
 

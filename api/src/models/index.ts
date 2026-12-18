@@ -30,6 +30,7 @@ import { PaymentAccount, FeeBatch, FeeCharge, PaymentProof } from './school/paym
 import { EnrollmentCertificate, ConsentForm, ConsentResponse } from './school/documents';
 import { ReportCardTemplate, ReportIndicator, IndicatorGrade, StudentReportData } from './school/reportCards';
 import { PoeSheet, PoeEntry } from './school/poe';
+import { PromotionProposal, PendingSubject } from './school/promotion';
 import { StaffPosition, PayrollReceipt } from './school/staff';
 import { TeacherAbsence } from './school/absences';
 import { SchoolEvent, EventManager, EventPost } from './school/events';
@@ -171,6 +172,13 @@ export const associateModels = () => {
   ConsentResponse.belongsTo(Student, { foreignKey: 'studentId' });
   // Boletín configurable: criterios por área y sus valoraciones
   IndicatorGrade.belongsTo(ReportIndicator, { foreignKey: 'indicatorId', constraints: false });
+  // Cierre de año: docente a cargo del curso, OK docente y materias pendientes
+  Division.belongsTo(User, { foreignKey: 'homeroomTeacherId', as: 'HomeroomTeacher', constraints: false });
+  PromotionProposal.belongsTo(User, { foreignKey: 'proposedById', as: 'ProposedBy', constraints: false });
+  PendingSubject.belongsTo(Student, { foreignKey: 'studentId', constraints: false });
+  PendingSubject.belongsTo(Subject, { foreignKey: 'subjectId', constraints: false });
+  PendingSubject.belongsTo(User, { foreignKey: 'teacherId', as: 'Teacher', constraints: false });
+  PendingSubject.belongsTo(AcademicYear, { foreignKey: 'originYearId', as: 'OriginYear', constraints: false });
 
   // --- Calendario ---
   SchoolEvent.hasMany(EventManager, { foreignKey: 'eventId', as: 'Managers' });
@@ -218,4 +226,5 @@ export {
   SubjectProgram, ProgramUnit, Quiz, QuizAssignment, QuizAttempt, LiveGame, LivePlayer, LiveAnswer,
   ConductRecord, SchoolContract, PaymentAccount, FeeBatch, FeeCharge, PaymentProof, EnrollmentCertificate, ConsentForm, ConsentResponse,
   ReportCardTemplate, ReportIndicator, IndicatorGrade, StudentReportData, PoeSheet, PoeEntry,
+  PromotionProposal, PendingSubject,
 };

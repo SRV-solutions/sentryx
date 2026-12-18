@@ -609,6 +609,17 @@ const migrations: Array<{
       for (const model of [M.PoeSheet, M.PoeEntry]) await (model as unknown as { sync: () => Promise<unknown> }).sync();
     },
   },
+  {
+    // Cierre de año: docente a cargo del curso y su OK de promoción (Inicial y Primario), carga horaria de las
+    // materias para la regla de promoción (Secundario) y materias pendientes de cada estudiante.
+    // La regla y la nota de repitentes van dentro de Level.settings (JSONB): no necesitan columna.
+    name: "2026-12-18-promotion-rules",
+    up: async (qi) => {
+      await addColumnIfMissing(qi, "Division", "homeroomTeacherId", { type: DataTypes.INTEGER, allowNull: true });
+      await addColumnIfMissing(qi, "Subject", "weeklyHours", { type: DataTypes.DECIMAL(4, 1), allowNull: true });
+      for (const model of [M.PromotionProposal, M.PendingSubject]) await (model as unknown as { sync: () => Promise<unknown> }).sync();
+    },
+  },
 ];
 
 const run = async () => {

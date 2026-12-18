@@ -73,6 +73,8 @@ export const ReportCardView = ({ data }: { data: ReportCard }) => {
   const legend = [
     data.periods.some((p) => p.kind === 'CONCEPTUAL') ? `Escala conceptual: ${s.conceptualScale.join(' · ')}.` : null,
     numeric.length ? `Nota numérica de ${s.numericMin} a ${s.numericMax}; aprobación: ${s.passingGrade}.` : null,
+    // Repite: las materias que ya había aprobado el año anterior se aprueban con la nota que configuró el nivel.
+    data.rows.some((r) => r.passingGrade !== undefined) ? `(*) Materia ya aprobada el año anterior: aprueba con ${data.rows.find((r) => r.passingGrade !== undefined)!.passingGrade}.` : null,
     hasFinal ? (data.periods.some((p) => p.summaryOf) ? 'Nota cuatr. = nota de cierre de cada cuatrimestre; Final = promedio de las dos.' : 'Final = promedio de las notas numéricas.') : null,
     data.periods.some((p) => p.isFinal) ? 'Nota final = valoración integral del año que define la docente (no es un promedio).' : null,
     narrativePeriods.length ? 'Los informes escritos están debajo de la tabla.' : null,
@@ -106,7 +108,7 @@ export const ReportCardView = ({ data }: { data: ReportCard }) => {
             {data.rows.map((r) => (
               <Fragment key={r.subjectId}>
                 <tr>
-                  <td className="sticky-col" style={{ fontWeight: 700 }}>{r.subject}{r.ppi && <span className="xs muted"> · PPI</span>}</td>
+                  <td className="sticky-col" style={{ fontWeight: 700 }}>{r.subject}{r.passingGrade !== undefined && <span className="xs muted" title={`Aprueba con ${r.passingGrade}`}> (*)</span>}{r.ppi && <span className="xs muted"> · PPI</span>}</td>
                   {data.periods.map((p) => (
                     <td key={p.id}>{cell(r.grades[p.id], p.kind, data)}</td>
                   ))}

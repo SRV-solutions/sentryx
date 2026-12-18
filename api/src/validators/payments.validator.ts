@@ -1,4 +1,4 @@
-/** Validaciones (zod) de las rutas de cobros (cuotas por transferencia). */
+/** Validaciones (zod) de las rutas de cobros (cuotas, matrícula, salidas y otros conceptos, por transferencia). */
 import { z } from 'zod';
 import { idParam } from '../lib/http';
 import { FEE_KINDS, PAID_VIA } from '../models/school/payments';
@@ -22,8 +22,14 @@ export const putAccount = {
 };
 
 const audience = z
-  .object({ type: z.enum(['SCHOOL', 'LEVEL', 'DIVISION']), ids: z.array(z.number().int().positive()).max(300).default([]) })
-  .refine((a) => a.type === 'SCHOOL' || a.ids.length > 0, { message: 'elegí al menos un nivel o curso', path: ['ids'] });
+  .object({ type: z.enum(['SCHOOL', 'LEVEL', 'DIVISION', 'STUDENTS']), ids: z.array(z.number().int().positive()).max(600).default([]) })
+  .refine((a) => a.type === 'SCHOOL' || a.ids.length > 0, { message: 'elegí al menos un nivel, un curso o un alumno', path: ['ids'] });
+
+/** Un cobro puede dividirse en hasta 12 cuotas mensuales (campamentos, viajes, matrícula). */
+export const MAX_INSTALLMENTS = 12;
+
+/** GET /payments/students */
+export const divisionStudents = { query: z.object({ divisionId: z.coerce.number().int().positive() }) };
 
 /** POST /payments/batches/preview */
 export const previewBatch = { body: z.object({ audience }) };
@@ -36,6 +42,8 @@ export const createBatch = {
     amount,
     dueDate: day,
     audience,
+    /** Cantidad de cuotas mensuales en que se divide el monto (1 = un solo pago). `amount` es el total por alumno. */
+    installments: z.number().int().min(1).max(MAX_INSTALLMENTS).default(1),
     notifyFamilies: z.boolean().default(true),
   }),
 };
@@ -49,6 +57,7 @@ export const listCharges = {
     status: z.enum(['OPEN', 'PENDING', 'OVERDUE', 'IN_REVIEW', 'PAID', 'CANCELLED', 'ALL']).default('OPEN'),
     divisionId: z.coerce.number().int().positive().optional(),
     batchId: z.coerce.number().int().positive().optional(),
+    kind: z.enum(FEE_KINDS).optional(),
     q: z.string().trim().max(80).optional(),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(200).default(50),

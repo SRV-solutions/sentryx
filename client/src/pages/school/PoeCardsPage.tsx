@@ -19,7 +19,7 @@ export default function PoeCardsPage() {
   const [onlyPoe, setOnlyPoe] = useState(false);
   const q = useQuery({ queryKey: ['poe-cards', divisionId], queryFn: () => apiGet<PoeCardsData>(`/school/poe/cards/${divisionId}`) });
   const d = q.data;
-  const inPoe = d?.students.filter((s) => Object.values(s.subjects).some((x) => goesTo(instance, x.blocks, d.passingGrade))) ?? [];
+  const inPoe = d?.students.filter((s) => Object.values(s.subjects).some((x) => goesTo(instance, x.blocks, x.passingGrade ?? d.passingGrade))) ?? [];
   const shown = who === 'poe' ? inPoe : (d?.students.filter((s) => who === 'all' || s.id === Number(who)) ?? []);
   return (
     <div className="stack-lg">

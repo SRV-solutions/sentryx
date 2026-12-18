@@ -81,7 +81,7 @@ export const PoeSheetDocument = ({ data: d }: { data: PoeSheetData }) => {
 
 /** Ficha volante de un estudiante: un renglón por espacio curricular; la firma la completa cada docente a mano. */
 export const PoeCardDocument = ({ data: d, student, instance, onlyPoe }: { data: PoeCardsData; student: PoeCardsData['students'][number]; instance: PoeInstance; onlyPoe: boolean }) => {
-  const inPoe = (subjectId: number) => !!student.subjects[subjectId] && goesTo(instance, student.subjects[subjectId].blocks, d.passingGrade);
+  const inPoe = (subjectId: number) => !!student.subjects[subjectId] && goesTo(instance, student.subjects[subjectId].blocks, student.subjects[subjectId].passingGrade ?? d.passingGrade);
   const subjects = onlyPoe ? d.subjects.filter((s) => inPoe(s.id)) : d.subjects;
   return (
     <section className="poe-card">

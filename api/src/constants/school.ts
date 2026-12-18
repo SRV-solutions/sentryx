@@ -113,6 +113,25 @@ export interface LevelSettings {
   attendanceWeights: Record<Exclude<AttendanceStatus, 'PRESENTE'>, number>;
   /** Horario del nivel: entrada, duración del módulo y recreos (Administración → Horarios). */
   timetable?: { start?: string; moduleMinutes: number; breaks: Array<{ from: string; minutes: number; shift?: string | null; label?: string }> };
+  /** Condiciones para pasar de año (Administración → Calificaciones). Sin esto, el cierre de año no sugiere quién repite. */
+  promotion?: PromotionRule;
+  /**
+   * Nota con la que aprueba quien repite, en las materias que ya había aprobado el año anterior (ej: 4 en vez de 6).
+   * Sin valor, aprueba con la misma nota que el resto.
+   */
+  repeaterPassingGrade?: number | null;
+}
+
+/**
+ * Regla de promoción del nivel: con cuántas materias sin aprobar se pasa de año.
+ * maxPending: tope de materias sin aprobar (ej: 2 → con una tercera, repite). null = sin regla.
+ * heavyHours + maxHeavyPending (opcional): de esas, cuántas pueden ser de esa carga horaria semanal o más
+ * (ej: heavyHours 4 y maxHeavyPending 1 → con dos materias de 4 horas o más, repite).
+ */
+export interface PromotionRule {
+  maxPending: number | null;
+  heavyHours?: number | null;
+  maxHeavyPending?: number | null;
 }
 
 export const DEFAULT_LEVEL_SETTINGS: Record<LevelType, LevelSettings> = {

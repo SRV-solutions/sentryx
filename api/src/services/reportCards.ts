@@ -7,7 +7,8 @@ import { ENTRY_EXIT_KEYS } from '../models/school/reportCards';
 import type { ReportCardConfig, ScaleBand } from '../models/school/reportCards';
 import { User } from '../models';
 import type { LevelType } from '../constants/school';
-import { isAtRisk } from './grades';
+import { isAtRisk, finalSourcesOf, finalGradeOf } from './grades';
+import { hasLoweredGrade, priorApprovalsFor, repeaterGradeOf } from './promotionRules';
 import { resolveLogo } from './branding';
 
 /**
@@ -264,11 +265,11 @@ export const buildReportCards = async (opts: { divisionId: number; studentIds: n
 
   const subjectNames = new Map<number, string>();
   assignments.forEach((a) => a.Subject && subjectNames.set(a.Subject.id, a.Subject.name));
-  const summaryPeriodIds = periods.filter((p) => p.summaryOf).map((p) => p.id);
-  const numericPeriodIds = periods.filter((p) => p.kind === 'NUMERIC' && !p.summaryOf && !p.isFinal).map((p) => p.id);
-  /** Nota final a cargo de la docente (valoración integral): si el nivel la tiene, la final no se calcula. */
-  const finalPeriod = periods.find((p) => p.isFinal) ?? null;
-  const finalSourceIds = summaryPeriodIds.length ? summaryPeriodIds : numericPeriodIds;
+  /** Nota final: la que carga la docente (valoración integral) si el nivel la tiene; si no, el promedio. */
+  const finalSources = finalSourcesOf(periods);
+  // Quien repite aprueba con otra nota las materias que ya había aprobado (si el nivel lo configuró).
+  const reducedGrade = repeaterGradeOf(level.settings);
+  const priorApprovals = await priorApprovalsFor(division, opts.studentIds);
   const logoUrl = school ? await resolveLogo(school) : null;
   const dataKeys = reportDataKeys(config);
   // Docente del curso: quien dicta más áreas en él (la maestra de grado en Primaria e Inicial). Con empate, ninguno.
@@ -278,7 +279,9 @@ export const buildReportCards = async (opts: { divisionId: number; studentIds: n
     if (t) perTeacher.set(t.id, { name: `${t.firstName} ${t.lastName}`.trim(), count: (perTeacher.get(t.id)?.count ?? 0) + 1 });
   });
   const ranked = [...perTeacher.values()].sort((a, b) => b.count - a.count);
-  const courseTeacher = ranked.length && (ranked.length === 1 || ranked[0].count > ranked[1].count) ? ranked[0].name : null;
+  // Si la conducción designó a la docente a cargo del curso, es ella.
+  const homeroom = division.homeroomTeacherId ? await User.findByPk(division.homeroomTeacherId, { attributes: ['firstName', 'lastName'] }) : null;
+  const courseTeacher = homeroom ? `${homeroom.firstName} ${homeroom.lastName}`.trim() : ranked.length && (ranked.length === 1 || ranked[0].count > ranked[1].count) ? ranked[0].name : null;
   const round = (n: number) => Math.round(n * 100) / 100;
 
   return students.map((student) => {
@@ -300,25 +303,24 @@ export const buildReportCards = async (opts: { divisionId: number; studentIds: n
     const rows = [...subjects.entries()]
       .sort((a, b) => a[1].localeCompare(b[1], 'es'))
       .map(([subjectId, name]) => {
+        const lowered = reducedGrade !== null && hasLoweredGrade(priorApprovals, student.id, subjectId, name);
+        const passing = lowered ? { ...level.settings, passingGrade: reducedGrade! } : level.settings;
         const byPeriod: Record<number, { numericValue: number | null; conceptualValue: string | null; narrative: string | null; observation: string | null; atRisk: boolean }> = {};
         mine
           .filter((g) => g.subjectId === subjectId && visibleIds.has(g.periodId as number))
           .forEach((g) => {
-            byPeriod[g.periodId as number] = { numericValue: g.numericValue, conceptualValue: g.conceptualValue, narrative: g.narrative, observation: g.observation, atRisk: isAtRisk(g, level.settings) };
+            byPeriod[g.periodId as number] = { numericValue: g.numericValue, conceptualValue: g.conceptualValue, narrative: g.narrative, observation: g.observation, atRisk: isAtRisk(g, passing) };
           });
-        // Con notas de cuatrimestre cargadas, la final anual es su promedio; si no, el de los períodos numéricos.
-        const numerics = finalSourceIds.map((id) => byPeriod[id]?.numericValue).filter((v): v is number => v !== null && v !== undefined);
-        const complete = finalSourceIds.length > 0 && numerics.length === finalSourceIds.length;
-        const average = complete ? round(numerics.reduce((a, b) => a + b, 0) / numerics.length) : null;
         // La valoración integral puede ser numérica o conceptual; las familias la ven recién cuando se publica.
-        const manual = finalPeriod ? byPeriod[finalPeriod.id] : undefined;
-        const final: number | string | null = finalPeriod ? (manual?.numericValue ?? manual?.conceptualValue ?? null) : average;
+        const final = finalGradeOf(byPeriod, finalSources);
         return {
           subjectId,
           subject: name,
           grades: byPeriod,
           final,
-          finalApproved: typeof final === 'number' ? final >= level.settings.passingGrade : null,
+          finalApproved: typeof final === 'number' ? final >= passing.passingGrade : null,
+          /** Repite y ya había aprobado esta materia: aprueba con esta nota (si no, no viene). */
+          ...(lowered ? { passingGrade: reducedGrade! } : {}),
           ppi: config.ppi && !!data?.ppiSubjectIds?.includes(subjectId),
           indicators: config.indicators ? shown(indicators.filter((i) => i.subjectId === subjectId)) : [],
         };
@@ -353,7 +355,7 @@ export const buildReportCards = async (opts: { divisionId: number; studentIds: n
       division: { id: division.id, name: division.name, shift: division.shift, gradeYear: division.gradeYear, teacher: courseTeacher },
       level: { id: level.id, name: level.name, type: level.type, settings: level.settings },
       periods: visiblePeriods.map((p) => ({ id: p.id, name: p.name, groupName: p.groupName, kind: p.kind, closed: !!p.closedAt, published: publishedIds.has(p.id), summaryOf: p.summaryOf ?? null, isFinal: !!p.isFinal })),
-      finalMode: (finalPeriod ? 'MANUAL' : 'AVERAGE') as 'MANUAL' | 'AVERAGE',
+      finalMode: (finalSources.finalPeriodId !== null ? 'MANUAL' : 'AVERAGE') as 'MANUAL' | 'AVERAGE',
       rows,
       attitudinal,
       general: Object.fromEntries(Object.entries(data?.general ?? {}).filter(([k]) => dataKeys.has(k))),

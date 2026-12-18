@@ -34,7 +34,8 @@ export default function PoeSheetPage() {
   const key = ['poe-sheet', divisionId, subjectId];
   const q = useQuery({ queryKey: key, queryFn: () => apiGet<PoeSheetData>(`/school/poe/sheet?divisionId=${divisionId}&subjectId=${subjectId}`) });
   const d = q.data;
-  const passing = d?.level.settings.passingGrade ?? 0;
+  // Quien repite y ya había aprobado la materia aprueba con la nota reducida que configuró el nivel.
+  const passingOf = (studentId: number) => d?.passingOverrides?.[studentId] ?? d?.level.settings.passingGrade ?? 0;
 
   // Depende de lo cargado y no de toda la respuesta: si la consulta se refresca sin cambios, no pisa lo que se está escribiendo.
   const classes = d?.classes;
@@ -79,7 +80,7 @@ export default function PoeSheetPage() {
   const editable = d.canEdit;
   const inSheet = d.students.filter((s) => draft.rows[s.id]);
   const blocksOf = (studentId: number) => d.entries.find((e) => e.studentId === studentId)?.blocks ?? {};
-  const listed = inSheet.filter((s) => goesTo(instance, blocksOf(s.id), passing));
+  const listed = inSheet.filter((s) => goesTo(instance, blocksOf(s.id), passingOf(s.id)));
   const alreadyPassed = inSheet.filter((s) => !listed.includes(s));
   const otherInstance = POE_INSTANCES.find((i) => i.value !== instance)!.value;
 
@@ -187,7 +188,7 @@ export default function PoeSheetPage() {
             const { notRegular, block } = draft.rows[s.id];
             const name = `${s.lastName}, ${s.firstName}`;
             const percent = attendancePercent(draft.classes, block.attendance);
-            const failed = typeof block.grade === 'number' && block.grade < passing;
+            const failed = typeof block.grade === 'number' && block.grade < passingOf(s.id);
             return (
               <div key={s.id} className={`poe-student${notRegular ? ' poe-flag' : ''}`}>
                 <div className="row-between" style={{ gap: 8 }}>

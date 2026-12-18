@@ -321,6 +321,77 @@ export const TUTORIALS: Tutorial[] = [
       { pose: 'cheer', title: '¡Nada se te pasa!', text: 'Los feriados nacionales aparecen siempre, y cada fecha nueva que publica un docente se suma sola.' },
     ],
   },
+  // ---------- Cierre de año: pase de grado, de nivel y materias pendientes ----------
+  {
+    id: 'promocion-anual',
+    title: 'Pasar de año a los alumnos (promoción anual)',
+    description: 'El pase de grado y de nivel (Inicial a Primario, Primario a Secundario): OK docente, regla de Secundario, revisión y aplicación.',
+    keywords: ['promoción', 'promoción anual', 'pasar de año', 'pasar de grado', 'pase de nivel', 'inicial a primario', 'primario a secundario', 'repite', 'repitencia', 'egresa', 'egresados', 'cierre de año', 'ciclo nuevo'],
+    audience: (c) => c.can(Entity.SCHOOL, Action.UPDATE),
+    steps: [
+      { route: '/admin?tab=ciclo', target: tab('Ciclo lectivo'), pose: 'point', title: 'Administración → Ciclo lectivo', text: 'El pase de año se hace acá, una vez por año, para toda la escuela. También pasa de Inicial a Primario y de Primario a Secundario. «Cambiar de curso» es otra cosa: mueve a un alumno dentro del mismo ciclo.' },
+      { pose: 'think', title: 'Primero, el OK docente', text: 'En Inicial y Primario, la docente a cargo de cada curso marca quién promueve, egresa o repite (Materias → Cierre de año). Acá ves, curso por curso, cuántos alumnos ya tienen ese OK.' },
+      { pose: 'think', title: 'En Secundario, la regla del nivel', text: 'En Calificaciones definís con cuántas materias sin aprobar se pasa de año. Con las notas finales y el POE de diciembre y febrero te sugiero quién repite y te muestro qué adeuda cada uno.' },
+      { target: button('Crear ciclo'), pose: 'point', title: 'Prepará el ciclo siguiente', text: 'Copia los mismos cursos y, si querés, qué docente da cada materia. El ciclo actual no cambia hasta que apliques la promoción.' },
+      { target: { selector: 'details.card' }, pose: 'point', title: 'Revisá curso por curso', text: 'Abrí cada curso: ves lo que propuso la docente o lo que adeuda cada estudiante, y cambiás el destino de quien haga falta. Lo que cambies respecto de la sugerencia queda registrado.' },
+      { target: button('Aplicar promoción'), pose: 'point', title: 'Aplicá', text: 'Inscribe a cada uno en su curso nuevo, pasa al ciclo siguiente, crea las cuentas de quienes entran a Secundario y deja como pendientes las materias que adeudan los que pasan.' },
+      { pose: 'cheer', title: '¡Año cerrado!', text: 'Las notas y la asistencia del ciclo que termina quedan guardadas como historial en la ficha de cada alumno.' },
+    ],
+  },
+  {
+    id: 'ok-promocion',
+    title: 'Dar el OK de promoción de tu curso',
+    description: 'Inicial y Primario: la docente a cargo marca quién promueve, egresa o repite antes de que la conducción cierre el año.',
+    keywords: ['ok de promoción', 'ok docente', 'cierre de año', 'promueve', 'repite', 'permanece', 'egresa', 'maestra de grado', 'docente a cargo', 'pase de grado'],
+    audience: (c) => staff(c) && (teacher(c) || c.can(Entity.GRADES, Action.UPDATE_ANY)) && !!c.session?.levels.some((l) => l.type !== 'SECUNDARIO'),
+    steps: [
+      { route: '/materias', target: button('Cierre de año'), clickOnNext: true, pose: 'point', title: 'Materias → Cierre de año', text: 'A fin de año, la docente a cargo de cada sala o grado da su OK desde acá.' },
+      { target: { selector: 'a.list-item' }, clickOnNext: true, pose: 'point', title: 'Elegí tu curso', text: 'Ves cuántos alumnos ya tienen el OK. Si el curso no tiene docente a cargo, la designa la conducción en esta misma pantalla.' },
+      { target: { selector: '.chips' }, pose: 'point', title: 'Alumno por alumno', text: 'Marcá quién promueve (o egresa) y quién repite. Si alguien repite, escribí el fundamento al lado: lo lee la conducción.' },
+      { target: button('Guardar y dar el OK'), pose: 'point', title: 'Guardá', text: 'Podés guardar por partes y corregir hasta que la conducción aplique la promoción. Las familias no ven esta propuesta.' },
+      { pose: 'cheer', title: '¡Listo!', text: 'La conducción ve tu OK en la promoción anual y decide con eso.' },
+    ],
+  },
+  {
+    id: 'reglas-promocion',
+    title: 'Condiciones para pasar de año en Secundario',
+    description: 'Con cuántas materias sin aprobar se pasa, la carga horaria y la nota de quienes repiten.',
+    keywords: ['regla de promoción', 'condiciones de promoción', 'materias adeudadas', 'previas', 'carga horaria', 'repitentes', 'nota de repitentes', 'aprueba con 4', 'repitencia'],
+    audience: (c) => c.can(Entity.GRADING_PERIODS, Action.UPDATE) && !!c.session?.levels.some((l) => l.type === 'SECUNDARIO'),
+    steps: [
+      { route: '/admin?tab=calificaciones', target: tab('Calificaciones'), pose: 'point', title: 'Administración → Calificaciones', text: 'Elegí Secundario. Debajo del modo de calificación está «Promoción y repitencia».' },
+      { target: { selector: 'label', text: 'Sugerir quién repite' }, pose: 'point', title: 'El tope de materias', text: 'Definís con cuántas materias sin aprobar se pasa de año. Cuentan las que siguen sin aprobar después del POE y las pendientes de años anteriores.' },
+      { target: { selector: 'label', text: 'carga horaria' }, pose: 'think', title: 'La carga horaria (opcional)', text: 'Si tu régimen distingue las materias de más horas, lo activás acá. Las horas de cada materia se cargan en Estructura → Materias, tocando la materia.' },
+      { target: { selector: 'label', text: 'Quien repite' }, pose: 'point', title: 'La nota de quienes repiten', text: 'Si quien repite aprueba con otra nota lo que ya había aprobado el año anterior, la definís acá. Se aplica sola en el boletín, el POE y el cierre de año.' },
+      { target: button('Guardar condiciones'), pose: 'cheer', title: 'Guardá', text: 'Es una sugerencia para la conducción: en la promoción anual se revisa cada caso antes de aplicar.' },
+    ],
+  },
+  {
+    id: 'materias-pendientes',
+    title: 'Materias pendientes: asignar docente y cargar instancias',
+    description: 'Estudiantes que pasaron adeudando materias: quién los acompaña, cada vez que rinden y cuándo aprueban.',
+    keywords: ['materias pendientes', 'previas', 'promoción acompañada', 'adeuda materias', 'recuperar', 'rendir', 'mesa', 'asignar docente', 'pendientes'],
+    audience: (c) => staff(c) && (c.can(Entity.GRADES, Action.UPDATE) || c.can(Entity.GRADES, Action.READ)) && !!c.session?.levels.some((l) => l.type === 'SECUNDARIO'),
+    steps: [
+      { route: '/pendientes', pose: 'point', title: 'Materias → Materias pendientes', text: 'Acá están los estudiantes que pasaron de año (o egresaron) adeudando materias. Se cargan solas al aplicar la promoción anual.' },
+      { target: { selector: 'button.list-item' }, pose: 'point', title: 'Abrí una', text: 'La conducción le asigna el docente que acompaña y evalúa. Ese docente la ve en esta misma pantalla.' },
+      { pose: 'think', title: 'Las instancias', text: 'Cada vez que rinde o entrega algo se agrega una instancia: fecha, qué fue y la nota (o EP si sigue en proceso). Con una nota de aprobación, la materia pasa sola a «Aprobada».' },
+      { pose: 'cheer', title: 'Queda en el legajo', text: 'En la ficha del estudiante, pestaña «Pendientes», se ve todo el recorrido. Desde ahí también se agrega una previa a mano.' },
+    ],
+  },
+  {
+    id: 'cambio-curso',
+    title: 'Cambiar a un alumno de curso',
+    description: 'Mover alumnos a otro curso dentro del mismo ciclo (por ejemplo, de 4º A a 4º B).',
+    keywords: ['cambiar de curso', 'cambio de curso', 'cambio de división', 'pase de curso', 'mover alumno', 'cambiar de división', 'cambio de turno'],
+    audience: (c) => c.can(Entity.USERS, Action.UPDATE) && c.can(Entity.USERS, Action.READ),
+    steps: [
+      { route: '/alumnos', target: nav('/alumnos'), pose: 'point', title: 'Alumnos', text: 'El cambio de curso es para mover a alguien dentro del ciclo en curso. Para pasar de año o de nivel se usa la promoción anual (Administración → Ciclo lectivo).' },
+      { target: button('Seleccionar'), pose: 'point', title: 'Elegí a quiénes', text: 'Tildá a uno o varios alumnos. También podés hacerlo desde la ficha de un alumno, con «Cambiar de curso».' },
+      { target: button('Cambiar de curso'), pose: 'point', title: 'Cambiar de curso', text: 'Elegís el curso de destino y, si querés, el motivo. Sus notas y su asistencia lo acompañan.' },
+      { pose: 'cheer', title: '¡Hecho!', text: 'Queda registrado en la auditoría. Si entra a Secundario desde otro nivel, se le crea su cuenta de estudiante.' },
+    ],
+  },
 ];
 
 /** Tutoriales que le corresponden a quien mira, en el orden sugerido. */

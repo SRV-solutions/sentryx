@@ -18,6 +18,8 @@ export const subjectBody = z.object({
   name: z.string().min(2).max(100),
   code: z.string().max(20).nullish(),
   gradeYear: z.number().int().min(0).max(7).nullish(),
+  /** Carga horaria semanal (horas cátedra): la usa la regla de promoción por carga horaria. */
+  weeklyHours: z.number().min(0).max(40).nullish(),
 });
 
 /** PATCH /levels/:id */
@@ -40,6 +42,14 @@ export const updateLevel = {
               .array(z.object({ from: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'usá el formato HH:MM'), minutes: z.number().int().min(5).max(120), shift: z.string().max(30).nullish(), label: z.string().trim().max(40).optional() }))
               .max(16),
           }),
+          // Condiciones para pasar de año. maxPending null = sin regla (el cierre no sugiere quién repite).
+          promotion: z.object({
+            maxPending: z.number().int().min(0).max(20).nullable(),
+            heavyHours: z.number().min(1).max(40).nullish(),
+            maxHeavyPending: z.number().int().min(0).max(20).nullish(),
+          }),
+          // Nota con la que aprueba quien repite, en lo que ya había aprobado. null = la misma que el resto.
+          repeaterPassingGrade: z.number().min(0).max(100).nullable(),
         })
         // Se guarda lo que llega (se combina con lo que ya tenía el nivel).
         .partial()

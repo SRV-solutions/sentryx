@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpenCheck, ChevronRight, ClipboardList, Lock } from 'lucide-react';
+import { BookMarked, BookOpenCheck, ChevronRight, ClipboardList, Lock, UserCheck } from 'lucide-react';
 import { apiGet } from '../../lib/api';
 import { useSchool } from '../../school/SchoolContext';
 import { Empty, ErrorBox, PageHeader, Skeleton, Tabs, Badge } from '../../ui';
@@ -50,7 +50,14 @@ export default function SubjectsPage() {
       <PageHeader
         title="Materias"
         subtitle="Cargá notas y seguí el estado académico de tus cursos."
-        actions={session?.levels?.some((l) => l.type === 'SECUNDARIO') ? <Link to="/poe" className="btn btn-sm btn-ghost"><ClipboardList size={16} /> POE: diciembre y febrero</Link> : undefined}
+        actions={
+          <div className="row wrap" style={{ gap: 6 }}>
+            {/* Cierre de año: en Inicial y Primario el OK lo da la docente a cargo; en Secundario, POE y materias pendientes. */}
+            {session?.levels?.some((l) => l.type !== 'SECUNDARIO') && <Link to="/promocion" className="btn btn-sm btn-ghost"><UserCheck size={16} /> Cierre de año</Link>}
+            {session?.levels?.some((l) => l.type === 'SECUNDARIO') && <Link to="/poe" className="btn btn-sm btn-ghost"><ClipboardList size={16} /> POE: diciembre y febrero</Link>}
+            {session?.levels?.some((l) => l.type === 'SECUNDARIO') && <Link to="/pendientes" className="btn btn-sm btn-ghost"><BookMarked size={16} /> Materias pendientes</Link>}
+          </div>
+        }
       />
       {tabs.length > 1 && <Tabs value={view} onChange={setView} items={tabs} />}
       {view === 'assign' && <AssignmentsByDivision />}

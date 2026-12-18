@@ -5,8 +5,8 @@
 import { Copy, CreditCard, Landmark } from 'lucide-react';
 import { Badge, useToast } from '../ui';
 
-export type FeeKind = 'CUOTA' | 'MATRICULA' | 'EXTRAPROGRAMATICA' | 'OTRO';
-export const FEE_KIND_LABELS: Record<FeeKind, string> = { CUOTA: 'Cuota', MATRICULA: 'Matrícula', EXTRAPROGRAMATICA: 'Extraprogramática', OTRO: 'Otro' };
+export type FeeKind = 'CUOTA' | 'MATRICULA' | 'SALIDA' | 'EXTRAPROGRAMATICA' | 'OTRO';
+export const FEE_KIND_LABELS: Record<FeeKind, string> = { CUOTA: 'Cuota', MATRICULA: 'Matrícula', SALIDA: 'Salida o campamento', EXTRAPROGRAMATICA: 'Extraprogramática', OTRO: 'Otro concepto' };
 export type ChargeStatus = 'PENDING' | 'IN_REVIEW' | 'PAID' | 'CANCELLED';
 export type ProofStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type PaidVia = 'TRANSFER' | 'CASH' | 'OTHER';

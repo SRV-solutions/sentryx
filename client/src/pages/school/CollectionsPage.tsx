@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, Download, FileText, HandCoins, Search, X } from 'lucide-react';
@@ -17,7 +17,10 @@ import { openProofFile } from './PaymentsPage';
 interface Summary {
   pending: number; pendingAmount: number; overdue: number; overdueAmount: number; inReview: number; inReviewAmount: number;
   paidThisMonth: number; paidThisMonthAmount: number; pendingProofs: number; hasAccount: boolean; today: string;
+  /** Por tipo de cobro: lo que falta cobrar y lo cobrado en el año. */
+  byKind: KindTotals[]; year: number;
 }
+interface KindTotals { kind: FeeKind; open: number; openAmount: number; overdueAmount: number; paid: number; paidAmount: number }
 interface ChargeRow {
   id: number; concept: string; kind: FeeKind; amount: number; dueDate: string; status: ChargeStatus; paidAt: string | null; paidVia: PaidVia | null; note: string | null;
   studentId: number; firstName: string; lastName: string; divisionId: number | null; division: string | null; family: string | null; overdue: boolean;
@@ -201,19 +204,20 @@ const CHARGE_FILTERS: Array<{ value: string; label: string }> = [
   { value: 'ALL', label: 'Todas' },
 ];
 
-const ChargesTab = ({ batchId, clearBatch, canUpdate }: { batchId: number | null; clearBatch: () => void; canUpdate: boolean }) => {
+const ChargesTab = ({ batchId, clearBatch, canUpdate, byKind, year }: { batchId: number | null; clearBatch: () => void; canUpdate: boolean; byKind: KindTotals[]; year?: number }) => {
   const toast = useToast();
   const [status, setStatus] = useState('OPEN');
   const [divisionId, setDivisionId] = useState('');
+  const [kind, setKind] = useState<FeeKind | ''>('');
   const [text, setText] = useState('');
   const [page, setPage] = useState(1);
   const [action, setAction] = useState<{ charge: ChargeRow; mode: 'paid' | 'cancel' } | null>(null);
   const q = useDebounced(text.trim());
-  useEffect(() => setPage(1), [status, divisionId, q, batchId]);
+  useEffect(() => setPage(1), [status, divisionId, kind, q, batchId]);
   const structure = useQuery({ queryKey: ['structure'], queryFn: () => apiGet<Structure>('/school/structure') });
-  const params = (p: number, limit = 50) => new URLSearchParams({ status, page: String(p), limit: String(limit), ...(divisionId ? { divisionId } : {}), ...(q ? { q } : {}), ...(batchId ? { batchId: String(batchId) } : {}) }).toString();
+  const params = (p: number, limit = 50) => new URLSearchParams({ status, page: String(p), limit: String(limit), ...(divisionId ? { divisionId } : {}), ...(kind ? { kind } : {}), ...(q ? { q } : {}), ...(batchId ? { batchId: String(batchId) } : {}) }).toString();
   const list = useQuery({
-    queryKey: ['payments-charges', status, divisionId, q, batchId, page],
+    queryKey: ['payments-charges', status, divisionId, kind, q, batchId, page],
     queryFn: () => apiGet<{ data: ChargeRow[]; totals: { count: number; amount: number }; pagination: { totalPages: number } }>(`/school/payments/charges?${params(page)}`),
     placeholderData: keepPreviousData,
   });
@@ -232,7 +236,24 @@ const ChargesTab = ({ batchId, clearBatch, canUpdate }: { batchId: number | null
   const d = list.data;
   return (
     <div className="stack">
-      {batchId && <div className="alert alert-info small row-between"><span>Mostrando las cuotas de una emisión.</span><button className="btn btn-sm btn-ghost" onClick={clearBatch}>Ver todas</button></div>}
+      {byKind.length > 0 && !batchId && (
+        <div className="table-wrap card">
+          <table className="table">
+            <thead><tr><th>Tipo de cobro</th><th style={{ textAlign: 'right' }}>Por cobrar</th><th style={{ textAlign: 'right' }}>Vencido</th><th style={{ textAlign: 'right' }}>Cobrado en {year}</th></tr></thead>
+            <tbody>
+              {byKind.map((k) => (
+                <tr key={k.kind}>
+                  <td><button type="button" className="btn btn-sm btn-ghost" style={{ padding: 0, fontWeight: kind === k.kind ? 900 : 600 }} onClick={() => setKind(kind === k.kind ? '' : k.kind)} title="Filtrar por este tipo">{FEE_KIND_LABELS[k.kind] ?? k.kind}</button></td>
+                  <td style={{ textAlign: 'right' }}>{money(k.openAmount)}<div className="xs muted">{k.open}</div></td>
+                  <td style={{ textAlign: 'right', color: k.overdueAmount ? 'var(--danger)' : undefined }}>{money(k.overdueAmount)}</td>
+                  <td style={{ textAlign: 'right', color: 'var(--ok)' }}>{money(k.paidAmount)}<div className="xs muted">{k.paid}</div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {batchId && <div className="alert alert-info small row-between"><span>Mostrando los cobros de una emisión.</span><button className="btn btn-sm btn-ghost" onClick={clearBatch}>Ver todas</button></div>}
       <Chips value={status} onChange={setStatus} items={CHARGE_FILTERS} />
       <div className="row wrap">
         <label className="input row" style={{ gap: 8, flex: '2 1 220px' }}>
@@ -242,6 +263,10 @@ const ChargesTab = ({ batchId, clearBatch, canUpdate }: { batchId: number | null
         <select className="select" style={{ flex: '1 1 160px' }} value={divisionId} onChange={(e) => setDivisionId(e.target.value)} aria-label="Curso">
           <option value="">Todos los cursos</option>
           {divisions.map((dv) => <option key={dv.id} value={dv.id}>{dv.name}</option>)}
+        </select>
+        <select className="select" style={{ flex: '1 1 160px' }} value={kind} onChange={(e) => setKind(e.target.value as FeeKind | '')} aria-label="Tipo de cobro">
+          <option value="">Todos los tipos</option>
+          {(Object.keys(FEE_KIND_LABELS) as FeeKind[]).map((k) => <option key={k} value={k}>{FEE_KIND_LABELS[k]}</option>)}
         </select>
         <button className="btn btn-ghost" onClick={() => exportCsv().catch((e: Error) => toast(e.message, true))}><Download size={16} /> Exportar</button>
       </div>
@@ -300,24 +325,55 @@ const ChargesTab = ({ batchId, clearBatch, canUpdate }: { batchId: number | null
   );
 };
 
-// ======================= Emitir cuotas =======================
+// ======================= Emitir cobros =======================
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const suggestion = () => {
+const suggestedDue = () => {
   const d = new Date();
-  const next = new Date(d.getFullYear(), d.getMonth() + (d.getDate() > 10 ? 1 : 0), 10);
-  const month = MONTHS[next.getMonth()];
-  return { concept: `Cuota de ${month} ${next.getFullYear()}`, dueDate: `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-10` };
+  return new Date(d.getFullYear(), d.getMonth() + (d.getDate() > 10 ? 1 : 0), 10);
 };
+const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** Concepto sugerido según el tipo: la cuota del mes que viene o la matrícula del año que corresponde. */
+const suggestedConcept = (kind: FeeKind) => {
+  const next = suggestedDue();
+  if (kind === 'CUOTA') return `Cuota de ${MONTHS[next.getMonth()]} ${next.getFullYear()}`;
+  if (kind === 'MATRICULA') return `Matrícula ${next.getFullYear() + (next.getMonth() >= 8 ? 1 : 0)}`;
+  return '';
+};
+const CONCEPT_HINTS: Record<FeeKind, string> = {
+  CUOTA: 'Así lo ven las familias. Ej: Cuota de marzo 2027.',
+  MATRICULA: 'Así lo ven las familias. Ej: Matrícula 2027, Reserva de vacante 2027.',
+  SALIDA: 'Así lo ven las familias. Ej: Campamento de 5º año, Salida al museo, Viaje de egresados.',
+  EXTRAPROGRAMATICA: 'Así lo ven las familias. Ej: Taller de robótica, Inglés extraprogramático.',
+  OTRO: 'Así lo ven las familias. Ej: Materiales, Seguro escolar, Comedor de marzo.',
+};
+/** Espejo de la API: suma meses sin pasarse de mes y divide el total en cuotas al centavo. */
+const addMonths = (iso: string, n: number) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  const first = new Date(y, m - 1 + n, 1);
+  const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  return isoDay(new Date(first.getFullYear(), first.getMonth(), Math.min(d, last)));
+};
+const splitAmount = (total: number, n: number) => {
+  const cents = Math.round(total * 100);
+  const each = Math.floor(cents / n);
+  return Array.from({ length: n }, (_, i) => (i === n - 1 ? cents - each * (n - 1) : each) / 100);
+};
+type AudienceType = 'SCHOOL' | 'LEVEL' | 'DIVISION' | 'STUDENTS';
 
 const BatchesTab = ({ canCreate, showCharges }: { canCreate: boolean; showCharges: (batchId: number) => void }) => {
   const qc = useQueryClient();
   const toast = useToast();
-  const initial = useMemo(suggestion, []);
-  const [f, setF] = useState({ concept: initial.concept, kind: 'CUOTA' as FeeKind, amount: '', dueDate: initial.dueDate, type: 'SCHOOL' as 'SCHOOL' | 'LEVEL' | 'DIVISION', ids: [] as number[], notify: true });
+  const [f, setF] = useState(() => ({ concept: suggestedConcept('CUOTA'), kind: 'CUOTA' as FeeKind, amount: '', dueDate: isoDay(suggestedDue()), installments: 1, type: 'SCHOOL' as AudienceType, ids: [] as number[], notify: true }));
+  const [pickFrom, setPickFrom] = useState('');
   const [error, setError] = useState('');
   const structure = useQuery({ queryKey: ['structure'], queryFn: () => apiGet<Structure>('/school/structure') });
   const batches = useQuery({ queryKey: ['payments-batches'], queryFn: () => apiGet<Batch[]>('/school/payments/batches') });
+  const courseStudents = useQuery({
+    queryKey: ['payments-course-students', pickFrom],
+    queryFn: () => apiGet<Array<{ id: number; firstName: string; lastName: string }>>(`/school/payments/students?divisionId=${pickFrom}`),
+    enabled: canCreate && f.type === 'STUDENTS' && !!pickFrom,
+  });
   const audience = useDebounced({ type: f.type, ids: f.ids });
   const preview = useQuery({
     queryKey: ['payments-batch-preview', audience],
@@ -326,23 +382,35 @@ const BatchesTab = ({ canCreate, showCharges }: { canCreate: boolean; showCharge
     retry: false,
   });
   const create = useMutation({
-    mutationFn: () => apiSend<{ charges: number; skipped: number }>('POST', '/school/payments/batches', { concept: f.concept.trim(), kind: f.kind, amount: parseAmount(f.amount), dueDate: f.dueDate, audience: { type: f.type, ids: f.ids }, notifyFamilies: f.notify }),
+    mutationFn: () =>
+      apiSend<{ charges: number; skipped: number; missing: number; installments: number }>('POST', '/school/payments/batches', {
+        concept: f.concept.trim(), kind: f.kind, amount: parseAmount(f.amount), dueDate: f.dueDate, installments: f.installments, audience: { type: f.type, ids: f.ids }, notifyFamilies: f.notify,
+      }),
     onSuccess: (r) => {
       invalidateAll(qc);
-      toast(`Cuota emitida para ${r.charges} alumno${r.charges === 1 ? '' : 's'}${r.skipped ? ` (${r.skipped} ya la tenían)` : ''}${f.notify ? '. Les avisamos a las familias.' : ''}`);
+      toast(
+        `Cobro emitido para ${r.charges} alumno${r.charges === 1 ? '' : 's'}${r.installments > 1 ? ` en ${r.installments} cuotas` : ''}` +
+          `${r.skipped ? ` (${r.skipped} ya lo tenían)` : ''}${r.missing ? ` (${r.missing} sin curso activo quedaron afuera)` : ''}${f.notify ? '. Les avisamos a las familias.' : ''}`
+      );
       setF((x) => ({ ...x, amount: '' }));
     },
     onError: (e: Error) => setError(e.message),
   });
   const cancel = useMutation({
     mutationFn: (b: Batch) => apiSend<{ cancelled: number; kept: number }>('POST', `/school/payments/batches/${b.id}/cancel`),
-    onSuccess: (r) => (invalidateAll(qc), toast(`Emisión anulada: ${r.cancelled} cuota${r.cancelled === 1 ? '' : 's'} pendiente${r.cancelled === 1 ? '' : 's'} anulada${r.cancelled === 1 ? '' : 's'}${r.kept ? `; ${r.kept} pagada${r.kept === 1 ? '' : 's'} o en revisión no se tocaron` : ''}`)),
+    onSuccess: (r) => (invalidateAll(qc), toast(`Emisión anulada: ${r.cancelled} cobro${r.cancelled === 1 ? '' : 's'} pendiente${r.cancelled === 1 ? '' : 's'} anulado${r.cancelled === 1 ? '' : 's'}${r.kept ? `; ${r.kept} pagado${r.kept === 1 ? '' : 's'} o en revisión no se tocaron` : ''}`)),
     onError: (e: Error) => toast(e.message, true),
   });
   const levels = structure.data?.levels ?? [];
   const divisions = structure.data?.divisions ?? [];
   const toggle = (id: number) => setF((x) => ({ ...x, ids: x.ids.includes(id) ? x.ids.filter((i) => i !== id) : [...x.ids, id] }));
+  // Al cambiar el tipo se cambia el concepto sugerido, salvo que ya lo hayan escrito a mano.
+  const setKind = (kind: FeeKind) => setF((x) => ({ ...x, kind, concept: x.concept.trim() === suggestedConcept(x.kind) ? suggestedConcept(kind) : x.concept }));
   const amount = parseAmount(f.amount);
+  const parts = amount > 0 && f.installments > 1 && f.dueDate ? splitAmount(amount, f.installments).map((a, i) => ({ amount: a, dueDate: addMonths(f.dueDate, i) })) : [];
+  const inCourse = courseStudents.data ?? [];
+  const allPicked = inCourse.length > 0 && inCourse.every((st) => f.ids.includes(st.id));
+  const toggleCourse = () => setF((x) => ({ ...x, ids: allPicked ? x.ids.filter((id) => !inCourse.some((st) => st.id === id)) : [...new Set([...x.ids, ...inCourse.map((st) => st.id)])] }));
   const submit = (e: FormEvent) => (e.preventDefault(), setError(''), create.mutate());
 
   return (
@@ -350,19 +418,37 @@ const BatchesTab = ({ canCreate, showCharges }: { canCreate: boolean; showCharge
       {canCreate && (
         <Card>
           <form className="stack" onSubmit={submit}>
-            <h2 className="h3">Emitir una cuota</h2>
+            <div>
+              <h2 className="h3">Emitir un cobro</h2>
+              <p className="xs muted">Cuotas, matrícula, salidas, campamentos, talleres o cualquier otro concepto. A todo el colegio, a un nivel, a un curso o solo a los alumnos que elijas.</p>
+            </div>
             <div className="grid grid-2">
-              <Field label="Concepto" hint="Así lo ven las familias. Ej: Cuota de marzo 2027, Matrícula 2027."><input className="input" required minLength={3} maxLength={120} value={f.concept} onChange={(e) => setF({ ...f, concept: e.target.value })} /></Field>
-              <Field label="Tipo" hint="Separa la cuota de lo extraprogramático (lo pide el contador).">
-                <select className="select" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as FeeKind })}>
+              <Field label="Tipo" hint="Separa la cuota y la matrícula de lo demás (lo pide el contador).">
+                <select className="select" value={f.kind} onChange={(e) => setKind(e.target.value as FeeKind)}>
                   {(Object.keys(FEE_KIND_LABELS) as FeeKind[]).map((k) => <option key={k} value={k}>{FEE_KIND_LABELS[k]}</option>)}
                 </select>
               </Field>
-              <Field label="Monto por alumno"><input className="input" inputMode="decimal" required placeholder="185000" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
-              <Field label="Vencimiento"><input className="input" type="date" required value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} /></Field>
+              <Field label="Concepto" hint={CONCEPT_HINTS[f.kind]}><input className="input" required minLength={3} maxLength={f.installments > 1 ? 100 : 120} value={f.concept} onChange={(e) => setF({ ...f, concept: e.target.value })} /></Field>
+              <Field label={f.installments > 1 ? 'Monto total por alumno' : 'Monto por alumno'}><input className="input" inputMode="decimal" required placeholder="185000" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+              <Field label="Forma de pago" hint="En cuotas mensuales sirve para campamentos, viajes o la matrícula.">
+                <select className="select" value={f.installments} onChange={(e) => setF({ ...f, installments: Number(e.target.value) })}>
+                  <option value={1}>Un solo pago</option>
+                  {Array.from({ length: 11 }, (_, i) => i + 2).map((n) => <option key={n} value={n}>{n} cuotas mensuales</option>)}
+                </select>
+              </Field>
+              <Field label={f.installments > 1 ? 'Vencimiento de la primera cuota' : 'Vencimiento'}><input className="input" type="date" required value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} /></Field>
             </div>
+            {parts.length > 0 && (
+              <div className="small muted">
+                {parts.length} cuotas por alumno: {parts.map((p, i) => <span key={i}>{i > 0 && ' · '}<b style={{ color: 'var(--text)' }}>{money(p.amount)}</b> el {fmtDate(p.dueDate, { day: 'numeric', month: 'short' })}</span>)}
+              </div>
+            )}
             <Field label="A quién">
-              <Chips value={f.type} onChange={(type) => setF({ ...f, type, ids: [] })} items={[{ value: 'SCHOOL', label: 'Todo el colegio' }, { value: 'LEVEL', label: 'Niveles' }, { value: 'DIVISION', label: 'Cursos' }]} />
+              <Chips
+                value={f.type}
+                onChange={(type) => setF({ ...f, type, ids: [] })}
+                items={[{ value: 'SCHOOL', label: 'Todo el colegio' }, { value: 'LEVEL', label: 'Niveles' }, { value: 'DIVISION', label: 'Cursos' }, { value: 'STUDENTS', label: 'Alumnos' }]}
+              />
             </Field>
             {f.type === 'LEVEL' && (
               <div className="chips" style={{ flexWrap: 'wrap' }}>
@@ -383,14 +469,34 @@ const BatchesTab = ({ canCreate, showCharges }: { canCreate: boolean; showCharge
                 })}
               </div>
             )}
+            {f.type === 'STUDENTS' && (
+              <div className="stack" style={{ gap: 8 }}>
+                <div className="row wrap">
+                  <select className="select" style={{ flex: '1 1 200px' }} value={pickFrom} onChange={(e) => setPickFrom(e.target.value)} aria-label="Curso del que elegís alumnos">
+                    <option value="">Elegí un curso para ver sus alumnos</option>
+                    {divisions.map((dv) => <option key={dv.id} value={dv.id}>{dv.name}</option>)}
+                  </select>
+                  {inCourse.length > 0 && <button type="button" className="btn btn-sm btn-ghost" onClick={toggleCourse}>{allPicked ? 'Quitar a todo el curso' : 'Marcar a todo el curso'}</button>}
+                  {f.ids.length > 0 && <button type="button" className="btn btn-sm btn-ghost" onClick={() => setF({ ...f, ids: [] })}>Limpiar ({f.ids.length})</button>}
+                </div>
+                {courseStudents.error && <div className="alert alert-danger small">{(courseStudents.error as Error).message}</div>}
+                {pickFrom && courseStudents.data && !inCourse.length && <p className="small muted">Ese curso no tiene alumnos activos.</p>}
+                {inCourse.length > 0 && (
+                  <div className="chips" style={{ flexWrap: 'wrap' }}>
+                    {inCourse.map((st) => <button type="button" key={st.id} className={`chip ${f.ids.includes(st.id) ? 'active' : ''}`} onClick={() => toggle(st.id)}>{st.lastName}, {st.firstName}</button>)}
+                  </div>
+                )}
+                <p className="xs muted">Podés elegir alumnos de varios cursos: cambiá de curso y seguí marcando. Sirve para cobrar solo a quienes van a una salida o a un campamento.</p>
+              </div>
+            )}
             <label className="row small" style={{ gap: 8, cursor: 'pointer' }}><input type="checkbox" checked={f.notify} onChange={(e) => setF({ ...f, notify: e.target.checked })} /> Avisar a las familias (plataforma y mail)</label>
-            {preview.data && (
+            {preview.data && (f.type === 'SCHOOL' || f.ids.length > 0) && (
               <div className="alert alert-info small">
-                <div>Se emite para <b>{preview.data.students} alumno{preview.data.students === 1 ? '' : 's'}</b> de {preview.data.divisions} curso{preview.data.divisions === 1 ? '' : 's'} ({preview.data.label}){amount > 0 && <> · total <b>{money(amount * preview.data.students)}</b></>}. Los alumnos que ya tienen una cuota con este concepto se saltean.</div>
+                <div>Se emite para <b>{preview.data.students} alumno{preview.data.students === 1 ? '' : 's'}</b> de {preview.data.divisions} curso{preview.data.divisions === 1 ? '' : 's'} ({preview.data.label}){amount > 0 && <> · total <b>{money(amount * preview.data.students)}</b></>}. Los alumnos que ya tienen un cobro con este concepto se saltean.</div>
               </div>
             )}
             {error && <div className="alert alert-danger small">{error}</div>}
-            <button className="btn btn-accent" disabled={create.isPending || !amount || (f.type !== 'SCHOOL' && !f.ids.length) || !preview.data?.students}>{create.isPending ? 'Emitiendo…' : 'Emitir cuota'}</button>
+            <button className="btn btn-accent" disabled={create.isPending || !amount || (f.type !== 'SCHOOL' && !f.ids.length) || !preview.data?.students}>{create.isPending ? 'Emitiendo…' : 'Emitir cobro'}</button>
           </form>
         </Card>
       )}
@@ -399,23 +505,23 @@ const BatchesTab = ({ canCreate, showCharges }: { canCreate: boolean; showCharge
         <h2 className="h3">Emisiones</h2>
         {batches.error && <ErrorBox error={batches.error} retry={() => batches.refetch()} />}
         {!batches.data && !batches.error && <Skeleton count={2} h={70} />}
-        {batches.data && !batches.data.length && <p className="small muted">Todavía no emitiste cuotas.</p>}
+        {batches.data && !batches.data.length && <p className="small muted">Todavía no emitiste cobros.</p>}
         {batches.data?.map((b) => {
           const active = b.charges - b.cancelled;
           return (
             <Card key={b.id}>
               <div className="stack" style={{ gap: 6, opacity: b.cancelledAt ? 0.6 : 1 }}>
                 <div className="row-between wrap">
-                  <div className="row" style={{ gap: 8 }}><b>{b.concept}</b><Badge>{FEE_KIND_LABELS[b.kind]}</Badge>{b.cancelledAt && <Badge tone="danger">Anulada</Badge>}</div>
+                  <div className="row" style={{ gap: 8 }}><b>{b.concept}</b><Badge>{FEE_KIND_LABELS[b.kind] ?? b.kind}</Badge>{b.cancelledAt && <Badge tone="danger">Anulada</Badge>}</div>
                   <b>{money(b.amount)}</b>
                 </div>
                 <div className="xs muted">{b.audienceLabel} · vence {fmtDate(b.dueDate, { day: 'numeric', month: 'short' })} · emitida por {b.createdBy} el {fmtDate(b.createdAt, { day: 'numeric', month: 'short' })}</div>
                 <div className="progress"><span style={{ width: `${active ? Math.round((b.paid / active) * 100) : 0}%`, background: 'var(--ok)' }} /></div>
                 <div className="row-between wrap small">
-                  <span>{b.paid} de {active} pagadas · <b>{money(b.paidAmount)}</b> cobrado{b.inReview ? ` · ${b.inReview} en revisión` : ''}</span>
+                  <span>{b.paid} de {active} pagados · <b>{money(b.paidAmount)}</b> cobrado{b.inReview ? ` · ${b.inReview} en revisión` : ''}</span>
                   <span className="row" style={{ gap: 6 }}>
-                    <button className="btn btn-sm btn-ghost" onClick={() => showCharges(b.id)}>Ver cuotas</button>
-                    {canCreate && !b.cancelledAt && <button className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }} disabled={cancel.isPending} onClick={() => window.confirm(`¿Anular "${b.concept}"? Se anulan sus cuotas pendientes; las pagadas o en revisión quedan como están.`) && cancel.mutate(b)}>Anular</button>}
+                    <button className="btn btn-sm btn-ghost" onClick={() => showCharges(b.id)}>Ver quiénes</button>
+                    {canCreate && !b.cancelledAt && <button className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }} disabled={cancel.isPending} onClick={() => window.confirm(`¿Anular "${b.concept}"? Se anulan sus cobros pendientes; los pagados o en revisión quedan como están.`) && cancel.mutate(b)}>Anular</button>}
                   </span>
                 </div>
               </div>
@@ -494,7 +600,7 @@ export default function CollectionsPage() {
 
   return (
     <div className="stack-lg">
-      <PageHeader title="Cobrar a estudiantes" subtitle="Cuotas por transferencia a la cuenta del colegio" />
+      <PageHeader title="Cobrar a estudiantes" subtitle="Cuotas, matrícula, salidas, campamentos y otros cobros, por transferencia a la cuenta del colegio" />
       {s && !s.hasAccount && (
         <div className="alert alert-warn small row-between wrap">
           <span>Todavía no están los datos de la cuenta del colegio: sin eso las familias no ven "Pagos".</span>
@@ -514,13 +620,13 @@ export default function CollectionsPage() {
         onChange={(t) => setTab(t)}
         items={[
           { value: 'comprobantes', label: <>Comprobantes{s?.pendingProofs ? <span className="count" style={{ marginLeft: 6 }}>{s.pendingProofs}</span> : null}</> },
-          { value: 'cuotas', label: 'Cuotas' },
-          { value: 'emitir', label: 'Emitir cuotas' },
+          { value: 'cuotas', label: 'Cuotas y cobros' },
+          { value: 'emitir', label: 'Emitir cobros' },
           { value: 'cuenta', label: 'Cuenta del colegio' },
         ]}
       />
       {tab === 'comprobantes' && <ProofsTab />}
-      {tab === 'cuotas' && <ChargesTab batchId={batchId} clearBatch={() => setTab('cuotas')} canUpdate={can(Entity.PAYMENTS, Action.UPDATE)} />}
+      {tab === 'cuotas' && <ChargesTab batchId={batchId} clearBatch={() => setTab('cuotas')} canUpdate={can(Entity.PAYMENTS, Action.UPDATE)} byKind={s?.byKind ?? []} year={s?.year} />}
       {tab === 'emitir' && <BatchesTab canCreate={can(Entity.PAYMENTS, Action.CREATE)} showCharges={(id) => setTab('cuotas', { emision: String(id) })} />}
       {tab === 'cuenta' && <AccountTab canManage={canManage} />}
     </div>

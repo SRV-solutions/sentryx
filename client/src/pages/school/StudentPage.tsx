@@ -15,11 +15,12 @@ import { UpgradeCard } from '../../school/PlanGate';
 import { PlanFeature, usePlan } from '../../school/plans';
 import { StudentSubjects } from '../../school/StudentSubjects';
 import { ConductPanel } from '../../school/ConductPanel';
+import { PendingPanel } from '../../school/PendingSubjects';
 import { StudentEmailCard, LoadEmailForm, emailNeedsAttention } from '../../school/StudentEmailCard';
 import { CertificateSheet } from '../../school/documents';
 import { ReportDataSheet, hasReportData } from '../../school/ReportDataSheet';
 
-type Tab = 'materias' | 'boletin' | 'asistencia' | 'convivencia' | 'juegos' | 'datos';
+type Tab = 'materias' | 'boletin' | 'asistencia' | 'convivencia' | 'pendientes' | 'juegos' | 'datos';
 
 interface QuizResults { student?: string; results: Array<{ id: number; title?: string; subject: string | null; score: number; correctCount: number; questionCount: number; finishedAt: string }> }
 
@@ -251,11 +252,15 @@ export default function StudentPage() {
   const isSelf = !!session?.self && session.self.studentId === id;
   // Convivencia: la familia y el estudiante siempre (la API filtra lo interno); el personal, con permiso.
   const showConduct = isGuardian || can(Entity.CONDUCT, Action.READ) || can(Entity.CONDUCT, Action.CREATE);
+  const showPending = staffView && (can(Entity.GRADES, Action.READ) || can(Entity.GRADES, Action.UPDATE));
   // La pestaña vive en la URL (?tab=…): las notificaciones y el inicio linkean directo (ej: ?tab=convivencia).
   const [params, setParams] = useSearchParams();
   const tabs: Array<{ value: Tab; label: string }> = [
     { value: 'materias', label: 'Materias' }, { value: 'boletin', label: 'Boletín' }, { value: 'asistencia', label: 'Asistencia' },
-    ...(showConduct ? [{ value: 'convivencia' as Tab, label: 'Convivencia' }] : []), { value: 'juegos', label: 'Juegos' }, { value: 'datos', label: 'Datos' },
+    ...(showConduct ? [{ value: 'convivencia' as Tab, label: 'Convivencia' }] : []),
+    // Materias pendientes (promoción acompañada): interno del colegio, las familias no lo ven.
+    ...(showPending ? [{ value: 'pendientes' as Tab, label: 'Pendientes' }] : []),
+    { value: 'juegos', label: 'Juegos' }, { value: 'datos', label: 'Datos' },
   ];
   // Familia / estudiante arrancan en sus materias; el personal, en el boletín (como siempre).
   const defaultTab: Tab = isGuardian ? 'materias' : 'boletin';
@@ -310,6 +315,7 @@ export default function StudentPage() {
       </div>
 
       {tab === 'materias' && <StudentSubjects studentId={id} canWrite={isGuardian} self={isSelf} />}
+      {tab === 'pendientes' && showPending && <PendingPanel studentId={id} showStudent={false} />}
       {tab === 'convivencia' && s && <ConductPanel studentId={id} studentName={s.firstName} staffView={!isGuardian} />}
       {tab === 'boletin' && (
         <>

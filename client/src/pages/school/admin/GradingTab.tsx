@@ -7,6 +7,7 @@ import { useSchool } from '../../../school/SchoolContext';
 import { Badge, Card, ErrorBox, Skeleton, useToast, Chips, Field } from '../../../ui';
 import { GRADING_MODE_LABELS, type GradingMode, type Structure, type Level, type PeriodKind } from '../../../school/types';
 import { FinalGradeCard, GradingSchemeCard, SummaryPeriodsCard } from './AcademicSetupCards';
+import { PromotionRulesCard } from './PromotionRulesCard';
 
 const MODE_HELP: Record<GradingMode, string> = {
   NUMERIC: 'Todos los períodos con nota numérica (ej: 1 a 10). La final anual es el promedio, salvo que actives más abajo la nota final a cargo de la docente.',
@@ -90,6 +91,8 @@ export const GradingTab = () => {
           {dirty && <span className="xs muted">Guardá primero para poder aplicar el modo a los períodos.</span>}
         </div>
       </Card>
+
+      <PromotionRulesCard level={level} />
 
       <section className="stack">
         <h2 className="h2">Períodos del ciclo · {level.name}</h2>

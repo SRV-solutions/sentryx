@@ -8,6 +8,7 @@ import { audit } from '../services/audit';
 import { resolveLogo } from '../services/branding';
 import { isAtRisk } from '../services/grades';
 import { canPrintCards, isApproved, isBlank, normalizeBlock, normalizeClasses, poeAccess } from '../services/poe';
+import { hasLoweredGrade, priorApprovalsFor, repeaterGradeOf } from '../services/promotionRules';
 import { POE_INSTANCES, POE_LEVEL_TYPES } from '../constants/poe';
 import { coursesQuery, poeSheetQuery, savePoeBody } from '../validators/poe.validator';
 
@@ -57,7 +58,14 @@ export const listPoeCourses = asyncHandler(async (req, res) => {
   const visible = assignments.filter((a) => !session.activeLevelId || a.Division!.levelId === session.activeLevelId);
   const divisions = new Map(visible.map((a) => [a.divisionId as number, a.Division!]));
   const sheets = await PoeSheet.findAll({ where: { divisionId: [...divisions.keys()] } });
-  const entries = await PoeEntry.findAll({ where: { sheetId: sheets.map((s) => s.id) }, attributes: ['sheetId', 'blocks'] });
+  const entries = await PoeEntry.findAll({ where: { sheetId: sheets.map((s) => s.id) }, attributes: ['sheetId', 'studentId', 'blocks'] });
+  // Quien repite aprueba con otra nota lo que ya había aprobado (solo si el nivel lo configuró: si no, no consulta nada).
+  const prior = new Map<number, Awaited<ReturnType<typeof priorApprovalsFor>>>();
+  for (const division of divisions.values()) {
+    const sheetIds = new Set(sheets.filter((s) => s.divisionId === division.id).map((s) => s.id));
+    const ids = [...new Set(entries.filter((e) => sheetIds.has(e.sheetId as number)).map((e) => e.studentId as number))];
+    if (ids.length && repeaterGradeOf(division.Level!.settings) !== null) prior.set(division.id, await priorApprovalsFor(division, ids));
+  }
 
   const courses = [...divisions.values()].map((division) => {
     const canPrint = canPrintCards(session, division);
@@ -70,7 +78,9 @@ export const listPoeCourses = asyncHandler(async (req, res) => {
       subjects: [...subjects].map(([id, name]) => {
         const sheet = sheets.find((s) => s.divisionId === division.id && s.subjectId === id);
         const own = entries.filter((e) => e.sheetId === sheet?.id);
-        return { id, name, students: own.length, approved: own.filter((e) => isApproved(e.blocks, division.Level!.settings.passingGrade)).length };
+        const { settings } = division.Level!;
+        const passingOf = (studentId: number) => (prior.get(division.id) && hasLoweredGrade(prior.get(division.id)!, studentId, id, name) ? repeaterGradeOf(settings)! : settings.passingGrade);
+        return { id, name, students: own.length, approved: own.filter((e) => isApproved(e.blocks, passingOf(e.studentId as number))).length };
       }),
     };
   });
@@ -99,6 +109,10 @@ export const getPoeSheet = asyncHandler(async (req, res) => {
   ]);
   const entries = sheet ? await PoeEntry.findAll({ where: { sheetId: sheet.id } }) : [];
   const { settings } = division.Level!;
+  // Repitentes que ya habían aprobado esta materia: aprueban con la nota reducida del nivel.
+  const reduced = repeaterGradeOf(settings);
+  const prior = reduced !== null ? await priorApprovalsFor(division, students.map((s) => s.id)) : null;
+  const passingOverrides = Object.fromEntries(students.filter((s) => prior && hasLoweredGrade(prior, s.id, subject.id, subject.name)).map((s) => [s.id, reduced!]));
 
   /** La última nota del año orienta a quién incluir: si está en riesgo, se sugiere. */
   const lastGrade = (studentId: number) => {
@@ -119,6 +133,8 @@ export const getPoeSheet = asyncHandler(async (req, res) => {
     canEdit: canWrite,
     canPrintCards: canPrintCards(session, division),
     classes: sheet?.classes ?? {},
+    /** Alumno → nota con la que aprueba, solo para quienes no usan la del nivel. */
+    passingOverrides,
     students: students.map((s) => ({ ...s, lastGrade: lastGrade(s.id) })),
     entries: entries.map((e) => ({ studentId: e.studentId, notRegular: e.notRegular, blocks: e.blocks })),
   });
@@ -184,6 +200,10 @@ export const getPoeCards = asyncHandler(async (req, res) => {
   ]);
   const entries = await PoeEntry.findAll({ where: { sheetId: sheets.map((s) => s.id) } });
   const subjects = new Map(assignments.map((a) => [a.subjectId as number, a.Subject!.name]));
+  const reduced = repeaterGradeOf(division.Level!.settings);
+  const prior = reduced !== null ? await priorApprovalsFor(division, students.map((s) => s.id)) : null;
+  /** Materia en la que este estudiante aprueba con la nota reducida (repite y ya la había aprobado). */
+  const lowered = (studentId: number, subjectId: number) => !!prior && hasLoweredGrade(prior, studentId, subjectId, subjects.get(subjectId) ?? '');
   res.json({
     school: { name: school!.name, logoUrl: await resolveLogo(school!) },
     year: year?.year ?? null,
@@ -195,7 +215,10 @@ export const getPoeCards = asyncHandler(async (req, res) => {
     students: students.map((s) => ({
       ...s,
       subjects: Object.fromEntries(
-        entries.filter((e) => e.studentId === s.id).map((e) => [sheets.find((x) => x.id === e.sheetId)!.subjectId, { notRegular: e.notRegular, blocks: e.blocks }])
+        entries.filter((e) => e.studentId === s.id).map((e) => {
+          const subjectId = sheets.find((x) => x.id === e.sheetId)!.subjectId as number;
+          return [subjectId, { notRegular: e.notRegular, blocks: e.blocks, ...(lowered(s.id, subjectId) ? { passingGrade: reduced! } : {}) }];
+        })
       ),
     })),
   });

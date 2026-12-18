@@ -73,7 +73,7 @@ export const SubjectsEditor = ({ level, structure }: { level: Level; structure: 
       />
       <div className="chips" style={{ flexWrap: 'wrap' }}>
         {list.map((x) => (
-          <button key={x.id} type="button" className="chip" title="Editar nombre o año" onClick={() => setEditing(x)}>{x.name}</button>
+          <button key={x.id} type="button" className="chip" title="Editar nombre, año o carga horaria" onClick={() => setEditing(x)}>{x.name}{typeof x.weeklyHours === 'number' && <span className="muted"> · {x.weeklyHours} h</span>}</button>
         ))}
         {!list.length && <span className="small muted">{tab === 'all' ? 'No hay materias comunes a todos los años.' : `Todavía no hay materias de ${label(tab)}.`}</span>}
       </div>
@@ -125,6 +125,7 @@ const SubjectEditSheet = ({ subject, years, label, onClose }: { subject: Subject
   const toast = useToast();
   const [name, setName] = useState(subject.name);
   const [year, setYear] = useState<number | ''>(subject.gradeYear ?? '');
+  const [hours, setHours] = useState(subject.weeklyHours === null || subject.weeklyHours === undefined ? '' : String(subject.weeklyHours));
   const split = useMutation({
     mutationFn: () => apiSend<{ years: number }>('POST', `/school/subjects/${subject.id}/split`),
     onSuccess: (r) => (qc.invalidateQueries({ queryKey: ['structure'] }), toast(`"${subject.name}" ahora está en ${r.years} años, con sus docentes y notas`), onClose()),
@@ -137,13 +138,16 @@ const SubjectEditSheet = ({ subject, years, label, onClose }: { subject: Subject
   });
   return (
     <Sheet open onClose={onClose} title={`Materia: ${subject.name}`}>
-      <form className="stack" onSubmit={(e: FormEvent) => (e.preventDefault(), save.mutate({ name: name.trim(), gradeYear: year === '' ? null : year }))}>
+      <form className="stack" onSubmit={(e: FormEvent) => (e.preventDefault(), save.mutate({ name: name.trim(), gradeYear: year === '' ? null : year, weeklyHours: hours.trim() === '' ? null : Number(hours.replace(',', '.')) }))}>
         <Field label="Nombre"><input className="input" required minLength={2} maxLength={100} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="Año" hint="Si la pasás a un año, deja de aparecer en los cursos de los otros años.">
           <select className="select" value={year} onChange={(e) => setYear(e.target.value === '' ? '' : Number(e.target.value))}>
             <option value="">Todos los años (común)</option>
             {years.map((y) => <option key={y} value={y}>{label(y)}</option>)}
           </select>
+        </Field>
+        <Field label="Carga horaria semanal (horas cátedra)" hint="Opcional. La usa la regla de promoción de Secundario cuando mira la carga horaria de las materias sin aprobar.">
+          <input className="input" type="number" min={0} max={40} step={0.5} inputMode="decimal" placeholder="Ej: 4" value={hours} onChange={(e) => setHours(e.target.value)} />
         </Field>
         <button className="btn btn-block" disabled={save.isPending}>Guardar</button>
         {(subject.gradeYear === null || subject.gradeYear === undefined) && years.length > 1 && (

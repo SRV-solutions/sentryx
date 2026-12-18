@@ -1,5 +1,5 @@
 /**
- * Destino "por alumnos" (todo el colegio, niveles o cursos) que usan las cuotas y las conformidades: a qué
+ * Destino "por alumnos" (todo el colegio, niveles, cursos o alumnos puntuales) que usan los cobros y las conformidades: a qué
  * alumnos activos del ciclo vigente llega y cómo se nombra. Respeta el alcance de quien lo arma.
  */
 import { QueryTypes } from 'sequelize';
@@ -9,7 +9,8 @@ import { badRequest } from '../lib/http';
 import type { SchoolSession } from './schoolSession';
 
 export interface StudentAudience {
-  type: 'SCHOOL' | 'LEVEL' | 'DIVISION';
+  /** STUDENTS: alumnos elegidos uno por uno (ids de alumno). Lo usan los cobros (salidas, campamentos). */
+  type: 'SCHOOL' | 'LEVEL' | 'DIVISION' | 'STUDENTS';
   ids: number[];
 }
 
@@ -22,7 +23,8 @@ export const scopeParams = (session: SchoolSession) => ({
 /** Alumnos activos con inscripción ACTIVA en el ciclo vigente, dentro del destino y del alcance de la persona. */
 export const audienceStudents = async (session: SchoolSession, audience: StudentAudience) => {
   if (!session.academicYearId) throw badRequest('No hay un ciclo lectivo vigente.');
-  const filter = audience.type === 'LEVEL' ? `AND d."levelId" IN (:ids)` : audience.type === 'DIVISION' ? `AND d.id IN (:ids)` : '';
+  const filter =
+    audience.type === 'LEVEL' ? `AND d."levelId" IN (:ids)` : audience.type === 'DIVISION' ? `AND d.id IN (:ids)` : audience.type === 'STUDENTS' ? `AND s.id IN (:ids)` : '';
   return sequelize.query<{ studentId: number; divisionId: number }>(
     `SELECT s.id AS "studentId", d.id AS "divisionId" FROM "Enrollment" e
        JOIN "Student" s ON s.id = e."studentId" AND s.active AND s."schoolId" = :sid
@@ -36,6 +38,7 @@ export const audienceStudents = async (session: SchoolSession, audience: Student
 /** "Todo el colegio", "Primario, Secundario" o "1º A, 2º A y 3 más". */
 export const audienceLabel = async (schoolId: number, audience: StudentAudience) => {
   if (audience.type === 'SCHOOL') return 'Todo el colegio';
+  if (audience.type === 'STUDENTS') return audience.ids.length === 1 ? '1 alumno elegido' : `${audience.ids.length} alumnos elegidos`;
   const names =
     audience.type === 'LEVEL'
       ? (await Level.findAll({ where: { schoolId, id: audience.ids }, attributes: ['name'], order: [['id', 'ASC']] })).map((l) => l.name)

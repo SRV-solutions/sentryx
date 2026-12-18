@@ -19,6 +19,7 @@ import { staffRoleCodes } from '../services/roleRegistry';
 import { Entity, Action, permissionKey } from '../constants/permissions';
 import { RoleCode } from '../constants/roles';
 import { todayLocal, cycleOf, cycleBounds } from '../lib/cycles';
+import { FEE_KINDS } from '../models/school/payments';
 import type { FeeAudience, FeeKind } from '../models/school/payments';
 import * as V from '../validators/payments.validator';
 import { audienceStudents, audienceLabel } from '../services/studentAudience';
@@ -26,7 +27,22 @@ import { audienceStudents, audienceLabel } from '../services/studentAudience';
 const ars = (n: number) => n.toLocaleString('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2 }).replace(/,00$/, '');
 const dayLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-export const FEE_KIND_LABELS: Record<FeeKind, string> = { CUOTA: 'Cuota', MATRICULA: 'Matrícula', EXTRAPROGRAMATICA: 'Extraprogramática', OTRO: 'Otro' };
+export const FEE_KIND_LABELS: Record<FeeKind, string> = { CUOTA: 'Cuota', MATRICULA: 'Matrícula', SALIDA: 'Salida o campamento', EXTRAPROGRAMATICA: 'Extraprogramática', OTRO: 'Otro concepto' };
+
+/** Suma meses a una fecha 'AAAA-MM-DD' sin pasarse de mes (31 de enero más un mes es 28 o 29 de febrero). */
+export const addMonths = (iso: string, n: number) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  const first = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return `${first.getUTCFullYear()}-${String(first.getUTCMonth() + 1).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
+};
+
+/** Divide un total en n cuotas, al centavo: todas iguales y la última absorbe la diferencia. */
+export const splitAmount = (total: number, n: number) => {
+  const cents = Math.round(total * 100);
+  const each = Math.floor(cents / n);
+  return Array.from({ length: n }, (_, i) => (i === n - 1 ? cents - each * (n - 1) : each) / 100);
+};
 
 const query = <T>(sql: string, replacements: Record<string, unknown>) => sequelize.query(sql, { replacements, type: QueryTypes.SELECT }) as Promise<T[]>;
 
@@ -122,15 +138,28 @@ export const getSummary = asyncHandler(async (req, res) => {
        FROM "FeeCharge" c WHERE c."schoolId" = :sid ${scopeSql(session)}`,
     { sid: session.schoolId, today, monthStart, ...scopeParams(session) }
   );
+  // Por tipo de cobro (cuota, matrícula, salidas…): lo que falta cobrar y lo cobrado en el año calendario.
+  const yearStart = cycleBounds(`${today.slice(0, 4)}-01`).start;
+  const kinds = await query<{ kind: FeeKind; open: number; openAmount: number; overdueAmount: number; paid: number; paidAmount: number }>(
+    `SELECT c.kind,
+            COUNT(*) FILTER (WHERE c.status IN ('PENDING', 'IN_REVIEW'))::int AS open,
+            COALESCE(SUM(c.amount) FILTER (WHERE c.status IN ('PENDING', 'IN_REVIEW')), 0)::float AS "openAmount",
+            COALESCE(SUM(c.amount) FILTER (WHERE c.status = 'PENDING' AND c."dueDate" < :today), 0)::float AS "overdueAmount",
+            COUNT(*) FILTER (WHERE c.status = 'PAID' AND c."paidAt" >= :yearStart)::int AS paid,
+            COALESCE(SUM(c.amount) FILTER (WHERE c.status = 'PAID' AND c."paidAt" >= :yearStart), 0)::float AS "paidAmount"
+       FROM "FeeCharge" c WHERE c."schoolId" = :sid AND c.status <> 'CANCELLED' ${scopeSql(session)} GROUP BY c.kind`,
+    { sid: session.schoolId, today, yearStart, ...scopeParams(session) }
+  );
+  const byKind = FEE_KINDS.flatMap((k) => kinds.filter((r) => r.kind === k && (r.open || r.paid)));
   const pendingProofs = await PaymentProof.count({ where: { schoolId: session.schoolId, status: 'PENDING' } });
   const account = await PaymentAccount.count({ where: { schoolId: session.schoolId } });
-  res.json({ ...row, pendingProofs, hasAccount: account > 0, today });
+  res.json({ ...row, byKind, year: Number(today.slice(0, 4)), pendingProofs, hasAccount: account > 0, today });
 });
 
 // GET /payments/charges
 export const listCharges = asyncHandler(async (req, res) => {
   const session = req.schoolSession!;
-  const { status, divisionId, batchId, q, page, limit } = req.query as unknown as z.infer<typeof V.listCharges.query>;
+  const { status, divisionId, batchId, kind, q, page, limit } = req.query as unknown as z.infer<typeof V.listCharges.query>;
   const today = todayLocal();
   const where: string[] = [`c."schoolId" = :sid`];
   if (status === 'OPEN') where.push(`c.status IN ('PENDING', 'IN_REVIEW')`);
@@ -138,8 +167,9 @@ export const listCharges = asyncHandler(async (req, res) => {
   else if (status !== 'ALL') where.push(`c.status = :status`);
   if (divisionId) where.push(`e."divisionId" = :divisionId`);
   if (batchId) where.push(`c."batchId" = :batchId`);
+  if (kind) where.push(`c.kind = :kind`);
   if (q) where.push(`(${fold(`s."firstName" || ' ' || s."lastName"`)} LIKE :q OR ${fold(`s."lastName" || ' ' || s."firstName"`)} LIKE :q OR ${fold('c.concept')} LIKE :q OR s.dni LIKE :qRaw)`);
-  const params = { sid: session.schoolId, today, status, divisionId, batchId, q: `%${foldJs(q ?? '')}%`, qRaw: `${(q ?? '').replace(/\D/g, '') || '-'}%`, ...scopeParams(session) };
+  const params = { sid: session.schoolId, today, status, divisionId, batchId, kind, q: `%${foldJs(q ?? '')}%`, qRaw: `${(q ?? '').replace(/\D/g, '') || '-'}%`, ...scopeParams(session) };
   const from = `FROM "FeeCharge" c JOIN "Student" s ON s.id = c."studentId"
      LEFT JOIN "Enrollment" e ON e."studentId" = s.id AND e."academicYearId" = :yid AND e.status = 'ACTIVE'
      LEFT JOIN "Division" d ON d.id = e."divisionId"
@@ -229,6 +259,18 @@ export const previewBatch = asyncHandler(async (req, res) => {
   res.json({ students: rows.length, divisions: new Set(rows.map((r) => r.divisionId)).size, label: await audienceLabel(session.schoolId, audience) });
 });
 
+/** Alumnos activos de un curso, para elegir a quiénes se les emite un cobro (los que van a la salida o al campamento). */
+// GET /payments/students?divisionId=
+export const listDivisionStudents = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const { divisionId } = req.query as unknown as z.infer<typeof V.divisionStudents.query>;
+  const rows = await audienceStudents(session, { type: 'DIVISION', ids: [divisionId] });
+  if (!rows.length) return res.json([]);
+  res.json(
+    await Student.findAll({ where: { id: rows.map((r) => r.studentId), schoolId: session.schoolId }, attributes: ['id', 'firstName', 'lastName'], order: [['lastName', 'ASC'], ['firstName', 'ASC']], raw: true })
+  );
+});
+
 // GET /payments/batches
 export const listBatches = asyncHandler(async (req, res) => {
   const session = req.schoolSession!;
@@ -248,49 +290,76 @@ export const listBatches = asyncHandler(async (req, res) => {
 });
 
 /**
- * Emite una cuota para todos los alumnos del destino. No duplica: si un alumno ya tiene una cuota vigente con
- * el mismo concepto (ej: un doble clic), se lo saltea y se informa.
+ * Emite un cobro (cuota, matrícula, salida, campamento u otro concepto) para los alumnos del destino: todo el
+ * colegio, niveles, cursos o alumnos elegidos uno por uno. Con `installments` mayor a 1 el monto se divide en
+ * cuotas mensuales: cada cuota es una emisión con su vencimiento y se llama "Concepto (cuota 1 de 3)".
+ * No duplica: si un alumno ya tiene un cobro vigente con el mismo concepto (ej: un doble clic), se lo saltea.
  */
 // POST /payments/batches
 export const createBatch = asyncHandler(async (req, res) => {
   const session = req.schoolSession!;
   const input = req.body as z.infer<typeof V.createBatch.body>;
+  const n = input.installments;
+  if (n > 1 && input.concept.length > 100) throw badRequest('Para dividir en cuotas, el concepto puede tener hasta 100 letras.');
+  const amounts = splitAmount(input.amount, n);
+  if (amounts[0] <= 0) throw badRequest('El monto es muy chico para dividirlo en esa cantidad de cuotas.');
+  const parts = amounts.map((amount, i) => ({ concept: n === 1 ? input.concept : `${input.concept} (cuota ${i + 1} de ${n})`, amount, dueDate: addMonths(input.dueDate, i) }));
+
   const targets = await audienceStudents(session, input.audience);
-  if (!targets.length) throw badRequest('No hay alumnos activos en ese destino.');
-  const studentIds = targets.map((t) => t.studentId);
+  if (!targets.length) throw badRequest(input.audience.type === 'STUDENTS' ? 'Ninguno de esos alumnos está activo en un curso que puedas ver.' : 'No hay alumnos activos en ese destino.');
+  const studentIds = [...new Set(targets.map((t) => t.studentId))];
+  // Alumnos elegidos que no entraron (dados de baja, sin curso este año o fuera del alcance de quien emite).
+  const missing = input.audience.type === 'STUDENTS' ? new Set(input.audience.ids).size - studentIds.length : 0;
   const already = new Set(
-    (await FeeCharge.findAll({ where: { schoolId: session.schoolId, studentId: studentIds, status: { [Op.ne]: 'CANCELLED' }, concept: { [Op.iLike]: input.concept } }, attributes: ['studentId'], raw: true })).map((c) => c.studentId)
+    (
+      await FeeCharge.findAll({
+        where: { schoolId: session.schoolId, studentId: studentIds, status: { [Op.ne]: 'CANCELLED' }, [Op.or]: parts.map((p) => ({ concept: { [Op.iLike]: p.concept } })) },
+        attributes: ['studentId'],
+        raw: true,
+      })
+    ).map((c) => c.studentId)
   );
   const fresh = studentIds.filter((id) => !already.has(id));
-  if (!fresh.length) throw conflict(`Todos esos alumnos ya tienen la cuota "${input.concept}". Si querés otra, cambiale el nombre (ej: "Cuota abril").`);
-  const batch = await sequelize.transaction(async (transaction) => {
-    const b = await FeeBatch.create(
-      { schoolId: session.schoolId, concept: input.concept, kind: input.kind, amount: input.amount, dueDate: input.dueDate, audience: input.audience, charges: fresh.length, cancelledAt: null, createdById: session.userId },
-      { transaction }
-    );
-    for (let i = 0; i < fresh.length; i += 1000) {
-      await FeeCharge.bulkCreate(
-        fresh.slice(i, i + 1000).map((studentId) => ({
-          schoolId: session.schoolId, studentId, batchId: b.id, concept: input.concept, kind: input.kind, amount: input.amount, dueDate: input.dueDate,
-          status: 'PENDING' as const, paidAt: null, paidVia: null, proofId: null, note: null, createdById: session.userId,
-        })),
+  if (!fresh.length) throw conflict(`Todos esos alumnos ya tienen el cobro "${input.concept}". Si querés otro, cambiale el nombre (ej: "Cuota de abril").`);
+  const batches = await sequelize.transaction(async (transaction) => {
+    const created: FeeBatch[] = [];
+    for (const part of parts) {
+      const b = await FeeBatch.create(
+        { schoolId: session.schoolId, concept: part.concept, kind: input.kind, amount: part.amount, dueDate: part.dueDate, audience: input.audience, charges: fresh.length, cancelledAt: null, createdById: session.userId },
         { transaction }
       );
+      for (let i = 0; i < fresh.length; i += 1000) {
+        await FeeCharge.bulkCreate(
+          fresh.slice(i, i + 1000).map((studentId) => ({
+            schoolId: session.schoolId, studentId, batchId: b.id, concept: part.concept, kind: input.kind, amount: part.amount, dueDate: part.dueDate,
+            status: 'PENDING' as const, paidAt: null, paidVia: null, proofId: null, note: null, createdById: session.userId,
+          })),
+          { transaction }
+        );
+      }
+      created.push(b);
     }
-    await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'FeeBatch', entityId: b.id, action: 'create', after: { ...input, charges: fresh.length, skipped: already.size } }, transaction);
-    return b;
+    await audit(
+      { schoolId: session.schoolId, userId: session.userId, entity: 'FeeBatch', entityId: created[0].id, action: 'create', after: { ...input, batchIds: created.map((b) => b.id), charges: fresh.length, skipped: already.size, missing } },
+      transaction
+    );
+    return created;
   });
   if (input.notifyFamilies) {
+    const how =
+      n === 1
+        ? `${ars(input.amount)} por alumno · vence el ${dayLabel(input.dueDate)}`
+        : `${ars(input.amount)} por alumno en ${n} cuotas de ${ars(amounts[0])} · la primera vence el ${dayLabel(input.dueDate)}`;
     notify({
       userIds: await guardiansOf(fresh),
-      title: `Nueva cuota: ${input.concept}`,
-      message: `${ars(input.amount)} por alumno · vence el ${dayLabel(input.dueDate)}. En "Pagos" están los datos para transferir y para subir el comprobante.`,
+      title: `${input.kind === 'CUOTA' ? 'Nueva cuota' : 'Nuevo cobro'}: ${input.concept}`,
+      message: `${how}. En "Pagos" están los datos para transferir y para subir el comprobante.`,
       type: 'payment',
       link: '/pagos',
       email: 'fallback',
     });
   }
-  res.status(201).json({ id: batch.id, charges: fresh.length, skipped: already.size });
+  res.status(201).json({ id: batches[0].id, ids: batches.map((b) => b.id), charges: fresh.length, skipped: already.size, missing, installments: n });
 });
 
 /** Anula una emisión: sus cuotas pendientes quedan anuladas; las pagadas o en revisión no se tocan. */

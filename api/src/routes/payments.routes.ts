@@ -6,9 +6,9 @@ import { authorize } from '../middlewares/authorize';
 import { Entity, Action } from '../constants/permissions';
 
 /**
- * Cobro de cuotas por transferencia (la plata va directo a la cuenta del colegio).
+ * Cobros por transferencia: cuotas, matrícula, salidas, campamentos y otros conceptos (la plata va directo a la cuenta del colegio).
  * Familias: ven lo que deben e informan pagos (GET /payments/mine, POST /payments/proofs).
- * Administración y Representante Legal: emiten cuotas, revisan comprobantes y registran pagos.
+ * Administración y Representante Legal: emiten los cobros, revisan comprobantes y registran pagos.
  */
 const router = Router();
 
@@ -26,6 +26,7 @@ router.get('/payments/charges', authorize(Entity.PAYMENTS, Action.READ), validat
 router.post('/payments/charges/:id/mark-paid', authorize(Entity.PAYMENTS, Action.UPDATE), validate(PaymentsValidator.markPaid), PaymentsController.markPaid);
 router.post('/payments/charges/:id/cancel', authorize(Entity.PAYMENTS, Action.UPDATE), validate(PaymentsValidator.cancelCharge), PaymentsController.cancelCharge);
 router.get('/payments/batches', authorize(Entity.PAYMENTS, Action.READ), PaymentsController.listBatches);
+router.get('/payments/students', authorize(Entity.PAYMENTS, Action.CREATE), validate(PaymentsValidator.divisionStudents), PaymentsController.listDivisionStudents);
 router.post('/payments/batches/preview', authorize(Entity.PAYMENTS, Action.CREATE), validate(PaymentsValidator.previewBatch), PaymentsController.previewBatch);
 router.post('/payments/batches', authorize(Entity.PAYMENTS, Action.CREATE), validate(PaymentsValidator.createBatch), PaymentsController.createBatch);
 router.post('/payments/batches/:id/cancel', authorize(Entity.PAYMENTS, Action.CREATE), validate(PaymentsValidator.cancelBatch), PaymentsController.cancelBatch);
