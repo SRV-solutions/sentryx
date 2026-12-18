@@ -82,6 +82,9 @@ img { max-width: 100%; display: block; }
 .page-narrow { max-width: 720px; }
 
 .sidebar { display: none; }
+/* Dentro de la app movil (WebView): la navegacion es la de la app, aca queda solo la pantalla. */
+.shell.embedded .sidebar, .shell.embedded .topbar, .shell.embedded .bottom-nav { display: none !important; }
+.shell.embedded .page { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 .bottom-nav {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
   height: calc(var(--nav-h) + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);

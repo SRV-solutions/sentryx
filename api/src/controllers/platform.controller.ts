@@ -20,6 +20,7 @@ import { billingFor, cycleOf, reconcileAccess } from '../services/billing';
 import { publicSchool } from '../services/branding';
 import { invalidateSchoolSession } from '../services/schoolSession';
 import { audit } from '../services/audit';
+import { ensureInvoice } from '../services/schoolInvoices';
 import { env } from '../config/env';
 import { schoolBody, contractBody } from '../validators/platform.validator';
 import { RoleCode } from '../constants/roles';
@@ -288,7 +289,17 @@ const contractFields = (input: ContractInput) => ({
   maxStudents: input.maxStudents ?? null,
   extraStudentPrice: input.maxStudents ? input.extraStudentPrice ?? null : null,
   notes: input.notes || null,
+  invoicing: !!input.invoicing,
+  billedMonths: input.billedMonths?.length && input.billedMonths.length < 12 ? [...new Set(input.billedMonths)].sort((a, b) => a - b) : null,
+  dueDay: input.dueDay ?? 15,
+  lateRateMonthly: input.lateRateMonthly ?? 4,
+  paymentInfo: input.paymentInfo || null,
 });
+
+/** Si el acuerdo ya rige y factura este mes, la cuenta sale en el momento (sin esperar a la tarea de cada hora). */
+const issueNow = (schoolId: number) => {
+  ensureInvoice(schoolId).catch((err) => console.error('[invoices] emitir', err));
+};
 
 /** Un colegio no puede tener dos acuerdos en el mismo mes. */
 const assertNoOverlap = async (schoolId: number, input: ContractInput, exceptId?: number) => {
@@ -333,6 +344,7 @@ export const createContract = asyncHandler(async (req, res) => {
   await audit({ schoolId: school.id, userId: req.user!.id, entity: 'SchoolContract', entityId: contract.id, action: 'create', after: contractFields(input) });
   // El plan incluido cambia las funciones de todo el colegio.
   invalidateSchoolSession();
+  issueNow(school.id);
   res.status(201).json(contract);
 });
 
@@ -346,6 +358,7 @@ export const updateContract = asyncHandler(async (req, res) => {
   await contract.update(contractFields(input));
   await audit({ schoolId: contract.schoolId, userId: req.user!.id, entity: 'SchoolContract', entityId: contract.id, action: 'update', before, after: contractFields(input) });
   invalidateSchoolSession();
+  issueNow(contract.schoolId);
   res.json(contract);
 });
 

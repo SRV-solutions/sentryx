@@ -9,6 +9,7 @@ import { setIO } from './services/realtime';
 import { syncRbacCatalog } from './services/rbac';
 import { cleanupPendingUploads } from './services/files';
 import { reconcileAllSchools } from './services/billing';
+import { runInvoicing } from './services/schoolInvoices';
 import { sendDueAnnouncements } from './services/announcementDispatch';
 import { purgeOldSessions } from './services/sessions';
 import { upgradeDemoSchools } from './services/demoReportBackfill';
@@ -47,6 +48,8 @@ const start = async () => {
   setInterval(() => cleanupPendingUploads().catch((err) => console.error('[files] cleanup', err)), 3600_000).unref();
   // Red de seguridad de facturación: sincroniza los períodos de acceso aunque algún cambio no lo haya hecho.
   setInterval(() => reconcileAllSchools().catch((err) => console.error('[billing] reconcile', err)), 3600_000).unref();
+  // Cuentas mensuales de los colegios: la del mes sale sola el primer día; después, recordatorio y aviso de mora.
+  setInterval(() => runInvoicing().catch((err) => console.error('[invoices] tarea', err)), 3600_000).unref();
   // Sesiones cerradas o vencidas hace más de 60 días se borran.
   setInterval(() => purgeOldSessions().catch((err) => console.error('[sessions] purge', err)), 24 * 3600_000).unref();
   // Comunicados programados: se envían solos cuando llega su hora.
@@ -55,6 +58,8 @@ const start = async () => {
   server.listen(env.PORT, env.HOST, () => console.log(`Sentryx API en ${env.HOST}:${env.PORT}`));
   // Colegios demo creados antes de los boletines de ejemplo: se completan una sola vez, sin demorar el arranque.
   upgradeDemoSchools().catch((err) => console.error('[demo] boletines de ejemplo', err));
+  // Al arrancar también: un despliegue el día 1 no demora la cuenta del mes.
+  setTimeout(() => runInvoicing().catch((err) => console.error('[invoices] tarea', err)), 30_000).unref();
 
   const shutdown = () => {
     io?.close();

@@ -620,6 +620,18 @@ const migrations: Array<{
       for (const model of [M.PromotionProposal, M.PendingSubject]) await (model as unknown as { sync: () => Promise<unknown> }).sync();
     },
   },
+  {
+    // Cuenta mensual de cada colegio: condiciones de cobro en el acuerdo (apagada por defecto) y la tabla de cuentas.
+    name: "2026-12-18-school-invoices",
+    up: async (qi) => {
+      await addColumnIfMissing(qi, "SchoolContract", "invoicing", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false });
+      await addColumnIfMissing(qi, "SchoolContract", "billedMonths", { type: DataTypes.JSONB, allowNull: true });
+      await addColumnIfMissing(qi, "SchoolContract", "dueDay", { type: DataTypes.INTEGER, allowNull: false, defaultValue: 15 });
+      await addColumnIfMissing(qi, "SchoolContract", "lateRateMonthly", { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 4 });
+      await addColumnIfMissing(qi, "SchoolContract", "paymentInfo", { type: DataTypes.STRING(400), allowNull: true });
+      for (const model of [M.SchoolInvoice]) await (model as unknown as { sync: () => Promise<unknown> }).sync();
+    },
+  },
 ];
 
 const run = async () => {

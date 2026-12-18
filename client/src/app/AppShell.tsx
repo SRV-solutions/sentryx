@@ -10,6 +10,7 @@ import { apiGet, apiSend } from '../lib/api';
 import { buildNav, groupOf, NAV_GROUPS, NavGroup, NavItem } from './nav';
 import { Sheet, timeAgo, Empty, useToast, Avatar } from '../ui';
 import { GlobalSearch } from './GlobalSearch';
+import { isEmbedded, tellApp } from '../lib/embedded';
 
 // Lo que no hace falta para pintar la pantalla se descarga aparte: los dos primeros recién cuando se abren;
 // el aviso de espacio lleno y el tutorial, apenas termina de cargar la app.
@@ -205,8 +206,14 @@ export const AppShell = ({ children, title }: { children: ReactNode; title?: str
   const ungrouped = nav.filter((i) => !groupOf(i));
   const navGroups = NAV_GROUPS.map((g) => ({ ...g, items: nav.filter((i) => groupOf(i) === g.key) })).filter((g) => g.items.length);
 
+  // Dentro de la app móvil la navegación es la de la app: acá queda solo la pantalla, y se le avisa cada cambio.
+  const embedded = isEmbedded();
+  useEffect(() => {
+    if (embedded) tellApp({ type: 'route', path: location.pathname + location.search });
+  }, [embedded, location.pathname, location.search]);
+
   return (
-    <div className="shell">
+    <div className={embedded ? 'shell embedded' : 'shell'}>
       <aside className="sidebar" aria-label="Navegación principal">
         <Link to="/" className="brand">
           <img src={SRV_LOGO} alt="" width={30} height={30} />

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Linking, Platform, Pressable, Switch, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -12,7 +12,7 @@ import { Avatar, Card, Chip, Row, Screen, Sheet, T, toast } from '../ui';
 import { apiSend } from '../lib/api';
 import { pushState, registerPush, unregisterPush, PushState } from '../lib/push';
 import { WEB_URL, APP_VERSION } from '../config';
-import { Perm } from '../types';
+import { buildWebSections, WEB_GROUPS } from '../lib/webSections';
 import type { RootStackParamList } from '../navigation';
 
 const Item = ({ icon, label, detail, onPress, right, danger }: { icon: keyof typeof Feather.glyphMap; label: string; detail?: string; onPress?: () => void; right?: React.ReactNode; danger?: boolean }) => {
@@ -49,7 +49,7 @@ export default function MoreScreen() {
     pushState().then(setPush);
   }, []);
   const u = user!.userData;
-  const isAdmin = !!session?.isStaff && (can(Perm.USERS_READ) || can(Perm.ANNOUNCEMENTS_CREATE));
+  const sections = useMemo(() => buildWebSections({ session, can, isSuperAdmin: !!u.isSuperAdmin }), [session, can, u.isSuperAdmin]);
 
   const togglePush = async (on: boolean) => {
     if (on) {
@@ -100,10 +100,19 @@ export default function MoreScreen() {
         </View>
       </Group>
 
-      <Group title="En la web">
-        {isAdmin && <Item icon="layout" label="Administración del colegio" detail="Alumnos, notas, comunicados, planes…" onPress={() => WebBrowser.openBrowserAsync(`${WEB_URL}/inicio`)} />}
-        <Item icon="help-circle" label="Ayuda y soporte" detail="Reportar un problema" onPress={() => WebBrowser.openBrowserAsync(`${WEB_URL}/inicio?reportar=1`)} />
-        <Item icon="globe" label="Abrir Sentryx en el navegador" onPress={() => Linking.openURL(WEB_URL)} />
+      {WEB_GROUPS.map((g) => {
+        const items = sections.filter((s) => s.group === g.key);
+        if (!items.length) return null;
+        return (
+          <Group key={g.key} title={g.label}>
+            {items.map((s) => <Item key={s.path} icon={s.icon} label={s.label} detail={s.detail} onPress={() => nav.navigate('Web', { path: s.path, title: s.label })} />)}
+          </Group>
+        );
+      })}
+
+      <Group title="Legal">
+        <Item icon="lock" label="Política de privacidad" onPress={() => WebBrowser.openBrowserAsync(`${WEB_URL}/privacidad`)} />
+        <Item icon="user-x" label="Eliminar mi cuenta" detail="Cómo pedir la baja" onPress={() => WebBrowser.openBrowserAsync(`${WEB_URL}/eliminar-cuenta`)} />
       </Group>
 
       <Group title="Seguridad">

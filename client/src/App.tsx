@@ -1,4 +1,4 @@
-import { lazy, Suspense, ReactNode, useState } from 'react';
+import { lazy, Suspense, ReactNode, useEffect, useState } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { useSchool } from './school/SchoolContext';
@@ -6,6 +6,7 @@ import { AppShell } from './app/AppShell';
 import { Spinner } from './ui';
 import type { PermissionPair } from './school/permissions';
 import { Entity, Action } from './school/permissions';
+import { isEmbedded, tellApp } from './lib/embedded';
 
 // --- Escuela (chunks livianos, sin MUI) ---
 const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
@@ -65,6 +66,8 @@ const LiveHostPage = lazy(() => import('./pages/school/LiveHostPage'));
 const QuizHomeworkPage = lazy(() => import('./pages/school/QuizHomeworkPage'));
 const QuizResultsPage = lazy(() => import('./pages/school/QuizResultsPage'));
 const PlayPage = lazy(() => import('./pages/PlayPage'));
+const PrivacyPage = lazy(() => import('./pages/LegalPages').then((m) => ({ default: m.PrivacyPage })));
+const DeleteAccountPage = lazy(() => import('./pages/LegalPages').then((m) => ({ default: m.DeleteAccountPage })));
 
 // --- Recupero de contraseña y plataforma ---
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
@@ -137,6 +140,10 @@ const Landing = () => {
 const LoginRoute = () => {
   const { user } = useAuth();
   const [switching] = useState(() => /(^#|&)u=/.test(window.location.hash));
+  // Dentro de la app movil no se ingresa por aca: se le avisa que la sesion termino y la app vuelve a su propio ingreso.
+  useEffect(() => {
+    if (!user && isEmbedded()) tellApp({ type: 'session-ended' });
+  }, [user]);
   return user && !switching ? <Navigate to="/" replace /> : <LoginPage />;
 };
 
@@ -154,6 +161,9 @@ export default function App() {
         {/* Verificación pública de constancias (QR impreso en la constancia). */}
         <Route path="/verificar" element={<VerifyCertificatePage />} />
         <Route path="/verificar/:code" element={<VerifyCertificatePage />} />
+        {/* Paginas publicas que piden las tiendas de aplicaciones. */}
+        <Route path="/privacidad" element={<PrivacyPage />} />
+        <Route path="/eliminar-cuenta" element={<DeleteAccountPage />} />
         <Route path="/cambiar-clave" element={user ? <ForcePasswordChange /> : <Navigate to="/login" replace />} />
 
         <Route element={<RequireAuth />}>

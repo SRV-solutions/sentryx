@@ -57,7 +57,10 @@ export default function LoginScreen() {
         <Pressable onPress={() => WebBrowser.openBrowserAsync(`${WEB_URL}/forgot-password`)} style={{ alignSelf: 'center', padding: 8 }}>
           <T kind="small" color={colors.primary}>¿Olvidaste tu contraseña?</T>
         </Pressable>
-        <T kind="xs" muted style={{ textAlign: 'center', marginTop: 24 }}>¿No tenés usuario? Pedíselo a la secretaría de tu colegio.{'\n'}Sentryx · por SRV</T>
+        <Pressable onPress={() => WebBrowser.openBrowserAsync(`${WEB_URL}/privacidad`)} style={{ alignSelf: 'center', padding: 8, marginTop: 16 }}>
+          <T kind="xs" color={colors.primary}>Política de privacidad</T>
+        </Pressable>
+        <T kind="xs" muted style={{ textAlign: 'center', marginTop: 8 }}>¿No tenés usuario? Pedíselo a la secretaría de tu colegio.{'\n'}Sentryx · por SRV</T>
       </Screen>
     </KeyboardAvoidingView>
   );

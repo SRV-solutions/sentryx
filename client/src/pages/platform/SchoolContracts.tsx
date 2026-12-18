@@ -1,16 +1,23 @@
 import { FormEvent, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Pencil, Trash2, Handshake, Info } from 'lucide-react';
+import { Plus, Pencil, Trash2, Handshake, Info, CalendarClock } from 'lucide-react';
 import { apiGet, apiSend } from '../../lib/api';
 import { Badge, Chips, Empty, ErrorBox, Field, Sheet, Skeleton, useToast } from '../../ui';
 import { PLAN_CODES, PLAN_NAMES, ars, type PlanCode } from '../../school/plans';
 import { periodLabel, previewCharge, termsLabel, type ContractCharge, type ContractTerms, type PricingMode } from '../../school/contracts';
+import { billedMonthsLabel } from '../school/SchoolInvoices';
 
 interface ContractRow extends ContractTerms {
   id: number;
   notes: string | null;
   status: 'ACTIVE' | 'UPCOMING' | 'ENDED';
   estimate: ContractCharge;
+  /** Cuenta mensual para pagar: si se emite, qué meses, cuándo vence y el interés por mora. */
+  invoicing: boolean;
+  billedMonths: number[] | null;
+  dueDay: number;
+  lateRateMonthly: number;
+  paymentInfo: string | null;
 }
 interface ContractsResponse {
   currentCycle: string;
@@ -29,6 +36,11 @@ const STATUS: Record<ContractRow['status'], { label: string; tone: 'ok' | 'info'
 const num = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
 const str = (n: number | null) => (n === null ? '' : String(n));
 
+const ALL_MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+/** Ciclo lectivo: de marzo a diciembre (enero y febrero no se facturan). */
+const SCHOOL_YEAR = ALL_MONTHS.slice(2);
+const MONTH_SHORT = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
 const emptyForm = (year: number) => ({
   name: `Lanzamiento ${year}`,
   startCycle: `${year}-01`,
@@ -42,6 +54,11 @@ const emptyForm = (year: number) => ({
   maxStudents: '',
   extraStudentPrice: '',
   notes: '',
+  invoicing: false,
+  billedMonths: SCHOOL_YEAR,
+  dueDay: '15',
+  lateRateMonthly: '4',
+  paymentInfo: '',
 });
 type Form = ReturnType<typeof emptyForm>;
 
@@ -58,6 +75,20 @@ const toForm = (c: ContractRow): Form => ({
   maxStudents: str(c.maxStudents),
   extraStudentPrice: str(c.extraStudentPrice),
   notes: c.notes ?? '',
+  invoicing: c.invoicing,
+  billedMonths: c.billedMonths?.length ? c.billedMonths : c.invoicing ? ALL_MONTHS : SCHOOL_YEAR,
+  dueDay: String(c.dueDay ?? 15),
+  lateRateMonthly: String(c.lateRateMonthly ?? 4),
+  paymentInfo: c.paymentInfo ?? '',
+});
+
+/** Lo que se manda de la cuenta mensual. */
+const toInvoicing = (f: Form) => ({
+  invoicing: f.invoicing,
+  billedMonths: f.billedMonths.length === 12 ? null : f.billedMonths,
+  dueDay: Math.min(28, Math.max(1, Math.round(num(f.dueDay) ?? 15))),
+  lateRateMonthly: Math.max(0, num(f.lateRateMonthly) ?? 0),
+  paymentInfo: f.paymentInfo.trim() || null,
 });
 
 const toTerms = (f: Form): ContractTerms => ({
@@ -99,15 +130,22 @@ const ContractForm = ({ schoolId, data, editing, onDone }: { schoolId: number; d
   const preview = previewCharge(terms, data.usage, data.listPrices);
   const priceMissing = f.pricingMode === 'PER_PERSON' ? num(f.pricePerPerson) === null : num(f.monthlyAmount) === null;
   const saving = useMutation({
-    mutationFn: () => apiSend(editing ? 'PATCH' : 'POST', editing ? `/platform/contracts/${editing.id}` : `/platform/schools/${schoolId}/contracts`, { ...terms, notes: f.notes.trim() || null }),
+    mutationFn: () => apiSend(editing ? 'PATCH' : 'POST', editing ? `/platform/contracts/${editing.id}` : `/platform/schools/${schoolId}/contracts`, { ...terms, notes: f.notes.trim() || null, ...toInvoicing(f) }),
     onSuccess: () => {
-      ['platform-contracts', 'platform-schools', 'platform-billing', 'billing', 'plan-members'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      ['platform-contracts', 'platform-schools', 'platform-billing', 'platform-invoices', 'billing', 'billing-invoices', 'plan-members'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       toast(editing ? 'Acuerdo actualizado' : 'Acuerdo creado');
       onDone();
     },
     onError: (e: Error) => setError(e.message),
   });
-  const submit = (e: FormEvent) => (e.preventDefault(), setError(''), saving.mutate());
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (f.invoicing && !f.billedMonths.length) return setError('Elegí al menos un mes para facturar.');
+    setError('');
+    saving.mutate();
+  };
+  const toggleMonth = (m: number) => set({ billedMonths: f.billedMonths.includes(m) ? f.billedMonths.filter((x) => x !== m) : [...f.billedMonths, m].sort((a, b) => a - b) });
+  const sameMonths = (list: number[]) => list.length === f.billedMonths.length && list.every((m) => f.billedMonths.includes(m));
   const yearOf = f.startCycle.endsWith('-01') && f.endCycle.endsWith('-12') && f.startCycle.slice(0, 4) === f.endCycle.slice(0, 4) ? Number(f.startCycle.slice(0, 4)) : 0;
 
   return (
@@ -155,6 +193,42 @@ const ContractForm = ({ schoolId, data, editing, onDone }: { schoolId: number; d
         <Field label="Alumnos incluidos" hint={`Hoy: ${data.usage.students}`}><input className="input" inputMode="numeric" value={f.maxStudents} onChange={(e) => set({ maxStudents: e.target.value.replace(/\D/g, '') })} /></Field>
         <Field label="Precio por cada alumno de más"><input className="input" inputMode="decimal" disabled={!f.maxStudents} value={f.extraStudentPrice} onChange={(e) => set({ extraStudentPrice: e.target.value })} /></Field>
       </div>
+
+      <h3 className="h3">Cuenta mensual para pagar</h3>
+      <label className="row small" style={{ gap: 8, marginTop: -8 }}>
+        <input type="checkbox" checked={f.invoicing} onChange={(e) => set({ invoicing: e.target.checked })} />
+        <span>Emitir la cuenta de cada mes: el colegio la ve en Facturación el día 1, con el vencimiento y el interés si se atrasa.</span>
+      </label>
+      {f.invoicing && (
+        <div className="stack">
+          <Field label="Meses que se facturan" hint="Los meses sin marcar no generan cuenta; la plataforma sigue funcionando igual.">
+            <div className="stack" style={{ gap: 8 }}>
+              <Chips
+                value={sameMonths(SCHOOL_YEAR) ? 'year' : sameMonths(ALL_MONTHS) ? 'all' : 'custom'}
+                onChange={(v) => v !== 'custom' && set({ billedMonths: v === 'year' ? SCHOOL_YEAR : ALL_MONTHS })}
+                items={[{ value: 'year', label: 'Marzo a diciembre' }, { value: 'all', label: 'Los 12 meses' }, ...(sameMonths(SCHOOL_YEAR) || sameMonths(ALL_MONTHS) ? [] : [{ value: 'custom', label: 'A medida' }])]}
+              />
+              <div className="row wrap" style={{ gap: 10 }}>
+                {ALL_MONTHS.map((m) => (
+                  <label key={m} className="row xs" style={{ gap: 4 }}><input type="checkbox" checked={f.billedMonths.includes(m)} onChange={() => toggleMonth(m)} /> {MONTH_SHORT[m - 1]}</label>
+                ))}
+              </div>
+            </div>
+          </Field>
+          <div className="grid grid-2">
+            <Field label="Vence el día" hint="Del mes que se cobra. Entre 1 y 28."><input className="input" inputMode="numeric" required value={f.dueDay} onChange={(e) => set({ dueDay: e.target.value.replace(/\D/g, '').slice(0, 2) })} /></Field>
+            <Field label="Interés por mora, % mensual" hint="Proporcional a los días de atraso. 0 = sin interés."><input className="input" inputMode="decimal" required value={f.lateRateMonthly} onChange={(e) => set({ lateRateMonthly: e.target.value })} /></Field>
+          </div>
+          <Field label="Datos para transferir" hint="Titular, CUIT, banco y CBU o alias. El colegio los ve en cada cuenta."><textarea className="input" rows={3} maxLength={400} value={f.paymentInfo} onChange={(e) => set({ paymentInfo: e.target.value })} /></Field>
+          <div className="alert alert-info small">
+            <Info size={18} />
+            <div>
+              Cada cuenta se calcula con las personas que tuvieron acceso el mes anterior y queda fija al emitirse. Si el acuerdo ya rige y este mes se factura, la primera cuenta sale al guardar y
+              el colegio recibe el aviso. La factura de ARCA la seguís emitiendo vos: acá anotás su número.
+            </div>
+          </div>
+        </div>
+      )}
 
       <Field label="Notas internas (opcional)" hint="Solo las ve el equipo de Sentryx. Ej: ajuste trimestral acordado, quién firmó."><textarea className="input" rows={2} maxLength={500} value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
 
@@ -219,6 +293,12 @@ export const SchoolContractsSheet = ({ school, onClose }: { school: { id: number
                   {c.estimate.listTotal > c.estimate.total && <span className="muted"> · lista {ars(c.estimate.listTotal)}</span>}
                 </div>
               )}
+              <div className="xs row" style={{ gap: 6 }}>
+                <CalendarClock size={14} />
+                {c.invoicing
+                  ? <span>Cuenta mensual: {billedMonthsLabel(c.billedMonths)} · vence el día {c.dueDay} · mora {c.lateRateMonthly}% mensual{c.paymentInfo ? '' : ' · faltan los datos para transferir'}</span>
+                  : <span className="muted">Cuenta mensual apagada: no se le emite nada para pagar.</span>}
+              </div>
               {c.notes && <div className="xs muted">Notas: {c.notes}</div>}
               <div className="row wrap">
                 <button className="btn btn-sm btn-ghost" onClick={() => setEditing(c)}><Pencil size={14} /> Editar</button>

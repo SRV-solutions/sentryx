@@ -1,4 +1,4 @@
-import { createNavigationContainerRef, LinkingOptions, NavigatorScreenParams } from '@react-navigation/native';
+import { createNavigationContainerRef, getStateFromPath, LinkingOptions, NavigatorScreenParams } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Feather } from '@expo/vector-icons';
@@ -24,6 +24,7 @@ import StudentScreen from '../screens/family/StudentScreen';
 import MoreScreen from '../screens/MoreScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
 import ProfileScreen from '../screens/ProfileScreen';
+import WebScreen from '../screens/WebScreen';
 
 export type RootStackParamList = {
   Splash: undefined;
@@ -37,6 +38,8 @@ export type RootStackParamList = {
   Student: { id: number; name?: string };
   Notifications: undefined;
   Profile: undefined;
+  /** Una seccion de la web adentro de la app (ver screens/WebScreen). */
+  Web: { path: string; title?: string };
 };
 export type TabParamList = {
   Inicio: undefined;
@@ -55,6 +58,14 @@ export const navigationRef = createNavigationContainerRef<RootStackParamList>();
 /** Deep links: los mismos caminos que la web (los avisos push traen el link de la web). */
 export const linking: LinkingOptions<RootStackParamList> = {
   prefixes: ['sentryx://', WEB_URL],
+  // Un enlace de la web que la app no tiene como pantalla propia se abre con la pantalla de la web.
+  getStateFromPath: (path, options) => {
+    const state = getStateFromPath(path, options);
+    if (state) return state;
+    const clean = `/${path.replace(/^\/+/, '')}`;
+    if (clean === '/' || clean.startsWith('/login')) return undefined;
+    return { routes: [{ name: 'Main' }, { name: 'Web', params: { path: clean } }] };
+  },
   config: {
     screens: {
       Main: { screens: { Inicio: 'inicio', Asistencia: 'asistencia', Familia: 'familia', Comunicados: 'comunicados', Mensajes: 'mensajes', Mas: 'mas' } },
@@ -82,7 +93,10 @@ export const openPath = (path: string | null | undefined) => {
   if (m(/^\/asistencia/)) return navigationRef.navigate('Main', { screen: 'Asistencia' });
   if (m(/^\/familia/)) return navigationRef.navigate('Main', { screen: 'Familia' });
   if (m(/^\/perfil/)) return navigationRef.navigate('Profile');
-  return navigationRef.navigate('Main', { screen: 'Inicio' });
+  if (clean === '' || clean === '/' || m(/^\/(inicio|login|mas)\b/)) return navigationRef.navigate('Main', { screen: 'Inicio' });
+  // El resto de Sentryx (pagos, conformidades, materias, administracion...) se abre con la pantalla de la web, adentro de la app.
+  const full = path.replace(/^https?:\/\/[^/]+/, '');
+  return navigationRef.navigate('Web', { path: full.startsWith('/') ? full : `/${full}` });
 };
 
 const MainTabs = () => {
@@ -134,6 +148,7 @@ export const RootNavigator = () => {
       <Stack.Screen name="Student" component={StudentScreen} options={({ route }) => ({ title: route.params.name ?? 'Alumno' })} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'Notificaciones' }} />
       <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: 'Mi perfil' }} />
+      <Stack.Screen name="Web" component={WebScreen} options={({ route }) => ({ title: route.params.title ?? 'Sentryx' })} />
     </Stack.Navigator>
   );
 };

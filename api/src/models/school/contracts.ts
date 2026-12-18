@@ -43,6 +43,19 @@ export class SchoolContract extends Model<InferAttributes<SchoolContract>, Infer
   /** Precio de cada alumno por encima del tope (null = no se cobra, solo se avisa). */
   declare extraStudentPrice: number | null;
   declare notes: string | null;
+  /**
+   * Cuenta mensual para pagar (services/schoolInvoices.ts). Si está activa, cada mes que se factura el colegio
+   * recibe su cuenta al empezar el mes, calculada con las personas con acceso del mes anterior.
+   */
+  declare invoicing: CreationOptional<boolean>;
+  /** Meses del año que se facturan (1 a 12). null = todos los del período. Ej: marzo a diciembre. */
+  declare billedMonths: CreationOptional<number[] | null>;
+  /** Día del mes en que vence la cuenta. */
+  declare dueDay: CreationOptional<number>;
+  /** Interés por mora, en % mensual, proporcional a los días de atraso. */
+  declare lateRateMonthly: CreationOptional<number>;
+  /** Datos para transferir (titular, CUIT, CBU o alias): se muestran al colegio en cada cuenta. */
+  declare paymentInfo: CreationOptional<string | null>;
   declare createdById: number | null;
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
@@ -64,6 +77,11 @@ SchoolContract.init(
     maxStudents: { type: DataTypes.INTEGER, allowNull: true },
     extraStudentPrice: money('extraStudentPrice'),
     notes: { type: DataTypes.STRING(500), allowNull: true },
+    invoicing: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    billedMonths: { type: DataTypes.JSONB, allowNull: true },
+    dueDay: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 15 },
+    lateRateMonthly: { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 4, get(this: Model) { return Number(this.getDataValue('lateRateMonthly')); } },
+    paymentInfo: { type: DataTypes.STRING(400), allowNull: true },
     createdById: { type: DataTypes.INTEGER, allowNull: true },
     createdAt: DataTypes.DATE,
     updatedAt: DataTypes.DATE,

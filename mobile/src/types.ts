@@ -50,6 +50,9 @@ export interface SchoolSession {
   categoryLabel: string | null;
   self: { studentId: number; divisionId: number | null } | null;
   hasChannels: boolean;
+  /** El colegio cobra por Sentryx y esta familia tiene algo para pagar o ya pago. */
+  paymentsEnabled?: boolean;
+  consents?: { total: number; pending: number };
   features?: { fileUploads: boolean };
   plan: { code: string; name: string; storageGb: number; features: string[] };
 }

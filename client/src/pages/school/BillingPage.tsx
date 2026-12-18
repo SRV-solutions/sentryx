@@ -9,6 +9,7 @@ import { Badge, Card, Chips, ErrorBox, PageHeader, Skeleton, fmtDate } from '../
 import { CATEGORY_LABELS, type Category } from '../../school/types';
 import { PLAN_CODES, PLAN_NAMES, PLAN_TONES, type PlanCode } from '../../school/plans';
 import { periodLabel, type ContractCharge } from '../../school/contracts';
+import { SchoolInvoices } from './SchoolInvoices';
 
 interface Line { userId: number; name: string; login: string; category: Category; activeFrom: string; deactivatedAt: string | null; activeDays: number; plan?: PlanCode; amount: number }
 interface Billing {
@@ -142,6 +143,8 @@ export default function BillingPage() {
           <div><b>Este es un colegio de demostración: no se factura.</b> Los montos de esta pantalla son un ejemplo de cómo se vería la cuenta con estas personas.</div>
         </div>
       )}
+
+      {d && <SchoolInvoices demo={d.demo} />}
 
       {d && (
         <>

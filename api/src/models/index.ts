@@ -22,7 +22,7 @@ import { Attendance, AttendanceRule, Alert } from './school/attendance';
 import { Announcement, AnnouncementRecipient, Thread, ThreadParticipant, ThreadMessage } from './school/communication';
 import { AuditLog, ActivityLog, SupportReport, DeviceToken, UserAvatar } from './school/system';
 import { FileAsset, ClassroomPost } from './school/classroom';
-import { AccessPeriod, BillingStatement } from './school/billing';
+import { AccessPeriod, BillingStatement, SchoolInvoice } from './school/billing';
 import { Channel, ChannelMessage, ChannelRead, ChannelMute } from './school/channels';
 import { PlanAssignment, PlanRequest } from './school/plans';
 import { SchoolContract } from './school/contracts';
@@ -220,7 +220,7 @@ export {
   School, Level, AcademicYear, Division, Subject, TeachingAssignment,
   Student, Enrollment, StudentGuardian, GradingPeriod, Grade, ReportCardPublication,
   Attendance, AttendanceRule, Alert, Announcement, AnnouncementRecipient, Thread, ThreadParticipant, ThreadMessage,
-  AuditLog, ActivityLog, SupportReport, DeviceToken, UserAvatar, FileAsset, ClassroomPost, AccessPeriod, BillingStatement,
+  AuditLog, ActivityLog, SupportReport, DeviceToken, UserAvatar, FileAsset, ClassroomPost, AccessPeriod, BillingStatement, SchoolInvoice,
   Channel, ChannelMessage, ChannelRead, ChannelMute,
   PlanAssignment, PlanRequest, StaffPosition, PayrollReceipt, TeacherAbsence, SchoolEvent, EventManager, EventPost,
   SubjectProgram, ProgramUnit, Quiz, QuizAssignment, QuizAttempt, LiveGame, LivePlayer, LiveAnswer,

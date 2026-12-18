@@ -4,6 +4,7 @@ import { Download } from 'lucide-react';
 import { apiGet } from '../../lib/api';
 import { downloadText, csvRow } from '../../lib/csv';
 import { Badge, ErrorBox, PageHeader, Skeleton } from '../../ui';
+import { PlatformInvoices } from './PlatformInvoices';
 
 interface Overview {
   cycle: string;
@@ -42,6 +43,8 @@ export default function PlatformBillingPage() {
         subtitle="Todos los colegios de la plataforma"
         actions={d && <button className="btn btn-ghost" onClick={() => downloadText(`sentryx-facturacion-${d.cycle}.csv`, `colegio;usuarios;monto_ars\n${d.schools.filter((s) => !s.demo).map((s) => csvRow([s.name, s.billableUsers, s.total])).join('\n')}\nTOTAL;${d.billableUsers};${d.total}`)}><Download size={16} /> CSV</button>}
       />
+      <PlatformInvoices />
+      <h2 className="h2">Personas y montos por mes</h2>
       {q.error && <ErrorBox error={q.error} />}
       {!d && !q.error && <Skeleton count={3} h={80} />}
       {d && (

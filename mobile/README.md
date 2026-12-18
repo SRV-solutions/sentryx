@@ -35,7 +35,17 @@ Para apuntar la app a producción, dejá las URLs de `app.json → extra` (Railw
 | Mi hijo/a | Familias y estudiantes | Boletín (solo períodos publicados) y asistencia del año. |
 | Comunicados | Todos | Bandeja con confirmación de lectura y adjuntos. |
 | Mensajes | Todos | Conversaciones familia ↔ escuela en tiempo real; nuevo mensaje eligiendo alumno y destinatario. |
-| Más | Todos | Perfil y contraseña, cambio de colegio, notificaciones, tema claro/oscuro, accesos a la web, salir. |
+| Más | Todos | Perfil y contraseña, cambio de colegio, notificaciones, tema claro/oscuro, **todas las secciones de la web según el rol**, privacidad, salir. |
+
+### El resto de Sentryx, adentro de la app
+
+Lo que no tiene pantalla propia (materias y notas, pagos, cobros, conformidades, alumnos, administración, calendario…) se abre con `src/screens/WebScreen.tsx`: un WebView con la web, la sesión ya iniciada y el menú de la web oculto.
+
+- El menú sale de `src/lib/webSections.ts`, espejo de `client/src/app/nav.ts`. **Si se agrega una sección a la web, hay que agregarla en los dos.**
+- La web detecta la app por el user agent (`SentryxApp/…`, ver `client/src/lib/embedded.ts`) y oculta su navegación.
+- La sesión es la misma de la app: se copia al almacenamiento de la web antes de abrir la pantalla. No se crea una sesión nueva.
+- Un aviso o un enlace a una dirección de la web sin pantalla propia abre esta pantalla (`openPath` en `src/navigation/index.tsx`).
+- Imprimir y descargar no funcionan en el WebView: el botón de la barra abre la web en el navegador del teléfono con un enlace de ingreso de un solo uso.
 
 ## Notificaciones push
 
@@ -46,14 +56,26 @@ Para apuntar la app a producción, dejá las URLs de `app.json → extra` (Railw
 ## Publicar en las tiendas
 
 ```bash
-npm install -g eas-cli
-eas login
-eas init                 # agrega extra.eas.projectId
-eas build --platform all # iOS necesita cuenta de Apple Developer; Android, Google Play Console
-eas submit
+npx eas-cli@latest login
+npx eas-cli@latest init               # enlaza el proyecto: agrega extra.eas.projectId
+npx eas-cli@latest update:configure   # activa las actualizaciones sin tienda: agrega updates.url
+
+npx eas-cli@latest build --platform android --profile preview      # APK para instalar y probar
+npx eas-cli@latest build --platform android --profile production   # para Google Play
+npx eas-cli@latest build --platform ios --profile production       # para App Store (no hace falta una Mac)
+npx eas-cli@latest submit --platform ios
+
+# Cambios de JavaScript y pantallas, sin pasar por la tienda:
+npx eas-cli@latest update --channel production --environment production --message "Qué cambió"
 ```
 
-Antes de publicar: en `app.json` ya están el `scheme` (`sentryx://`), los links de `https://sentryx.wearesrv.com` (abren en la app) y los IDs `com.wearesrv.sentryx`. Reemplazá los íconos de `assets/` por los de SRV.
+- Los perfiles están en `eas.json`. La numeración de versiones la lleva Expo (`appVersionSource: remote`, `autoIncrement`).
+- La clave de la app (`EXPO_PUBLIC_CLIENT_KEY`) se carga como variable de entorno del proyecto en Expo, para `preview` y `production`, y la misma en `CLIENT_APP_KEYS` de la API.
+- Notificaciones en Android: falta el `google-services.json` de Firebase (`android.googleServicesFile` en `app.json`) y subir a Expo la clave FCM V1.
+- Un cambio de permisos, de ícono, de nombre o de versión de Expo necesita compilar de nuevo y pasar la revisión de las tiendas.
+- Los íconos de `assets/` salen del ícono de la web (`client/public/icon.svg`).
+- Textos, respuestas de privacidad y gráficos para las fichas: carpeta `store/`.
+- Las tiendas piden las páginas públicas `/privacidad` y `/eliminar-cuenta` de la web (`client/src/pages/LegalPages.tsx`).
 
 ## Estructura
 

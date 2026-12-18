@@ -218,6 +218,15 @@ const chargeFor = async (schoolId: number, contract: ContractTerms, lines: Billi
   return priceContract(contract, { people: lines.length, students, upgradesAmount });
 };
 
+/**
+ * Personas con acceso en `basisCycle` valuadas con `contract`, aunque ese acuerdo no rija en ese mes.
+ * Lo usa la cuenta mensual (services/schoolInvoices.ts): marzo se cobra con las personas de febrero al precio de marzo.
+ */
+export const priceCycleWith = async (schoolId: number, basisCycle: string, contract: ContractTerms) => {
+  const lines = await computeLines(schoolId, basisCycle, contract);
+  return { lines, charge: await chargeFor(schoolId, contract, lines) };
+};
+
 const summarize = (
   schoolId: number,
   cycle: string,

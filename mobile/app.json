@@ -4,23 +4,25 @@
     "slug": "sentryx",
     "scheme": "sentryx",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#000000",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#000000"
-    },
     "assetBundlePatterns": [
       "assets/*"
     ],
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "com.wearesrv.sentryx",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "Sentryx usa la cámara solo cuando elegís sacar una foto para adjuntar, por ejemplo un comprobante de pago o un trabajo.",
+        "NSPhotoLibraryUsageDescription": "Sentryx accede a tus fotos solo cuando elegís adjuntar una imagen, por ejemplo un comprobante de pago o un trabajo.",
+        "NSMicrophoneUsageDescription": "Sentryx usa el micrófono solo si elegís grabar un video para adjuntar.",
+        "CFBundleDevelopmentRegion": "es"
       }
     },
     "android": {
@@ -54,12 +56,24 @@
       [
         "expo-notifications",
         {
+          "icon": "./assets/notification-icon.png",
           "color": "#0B78FB"
         }
       ],
       "expo-secure-store",
       "expo-web-browser",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#000000"
+        }
+      ],
+      "expo-status-bar"
     ],
     "extra": {
       "apiUrl": "https://web-production-66994.up.railway.app",

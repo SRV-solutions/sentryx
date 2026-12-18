@@ -55,10 +55,32 @@ export const contractBody = z
     maxStudents: cap.nullish(),
     extraStudentPrice: amount.nullish(),
     notes: z.string().trim().max(500).nullish(),
+    /** Cuenta mensual para pagar: se emite sola al empezar cada mes que se factura. */
+    invoicing: z.boolean().optional(),
+    billedMonths: z.array(z.number().int().min(1).max(12)).max(12).nullish(),
+    dueDay: z.number().int().min(1).max(28).optional(),
+    lateRateMonthly: z.number().min(0).max(20).optional(),
+    paymentInfo: z.string().trim().max(400).nullish(),
   })
   .refine((b) => b.startCycle <= b.endCycle, { message: 'el período termina antes de empezar', path: ['endCycle'] })
   .refine((b) => b.pricingMode !== 'PER_PERSON' || b.pricePerPerson != null, { message: 'falta el precio por persona', path: ['pricePerPerson'] })
   .refine((b) => b.pricingMode !== 'FLAT' || b.monthlyAmount != null, { message: 'falta el monto fijo mensual', path: ['monthlyAmount'] });
+
+// ---------- Cuentas mensuales de los colegios ----------
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'fecha inválida (AAAA-MM-DD)');
+/** GET /invoices */
+export const listInvoices = { query: z.object({ scope: z.enum(['open', 'all']).optional() }) };
+/** POST /invoices/:id/pay */
+export const payInvoice = {
+  params: idParam,
+  body: z.object({ paidAt: day.optional(), interestAmount: amount.optional(), fiscalNumber: z.string().trim().max(40).nullish(), note: z.string().trim().max(300).nullish() }),
+};
+/** PATCH /invoices/:id */
+export const updateInvoice = { params: idParam, body: z.object({ dueDate: day.optional(), fiscalNumber: z.string().trim().max(40).nullish(), note: z.string().trim().max(300).nullish() }) };
+/** POST /invoices/:id/cancel */
+export const cancelInvoice = { params: idParam, body: z.object({ note: z.string().trim().max(300).nullish() }) };
+/** POST /invoices/:id/reopen · POST /invoices/:id/recalculate */
+export const invoiceAction = { params: idParam };
 
 /** GET /schools/:id/contracts */
 export const listContracts = { params: idParam };

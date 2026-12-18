@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as PlatformController from '../controllers/platform.controller';
 import * as PlatformValidator from '../validators/platform.validator';
+import * as InvoicesController from '../controllers/invoices.controller';
 import * as SupportController from '../controllers/support.controller';
 import * as SupportValidator from '../validators/support.validator';
 import * as AuditController from '../controllers/audit.controller';
@@ -28,6 +29,13 @@ router.get('/schools/:id/contracts', authorize(Entity.SCHOOLS, Action.READ), val
 router.post('/schools/:id/contracts', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.createContract), PlatformController.createContract);
 router.patch('/contracts/:id', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.updateContract), PlatformController.updateContract);
 router.delete('/contracts/:id', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.deleteContract), PlatformController.deleteContract);
+// Cuentas mensuales de los colegios: se emiten solas; desde acá se registran los pagos
+router.get('/invoices', authorize(Entity.PLATFORM_BILLING, Action.READ), validate(PlatformValidator.listInvoices), InvoicesController.listInvoices);
+router.patch('/invoices/:id', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.updateInvoice), InvoicesController.updateInvoice);
+router.post('/invoices/:id/pay', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.payInvoice), InvoicesController.payInvoiceHandler);
+router.post('/invoices/:id/cancel', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.cancelInvoice), InvoicesController.cancelInvoice);
+router.post('/invoices/:id/reopen', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.invoiceAction), InvoicesController.reopenInvoice);
+router.post('/invoices/:id/recalculate', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.invoiceAction), InvoicesController.recalculateInvoiceHandler);
 router.get('/superadmins', authorize(Entity.SCHOOLS, Action.CREATE), PlatformController.listSuperadmins);
 router.post('/superadmins', authorize(Entity.SCHOOLS, Action.CREATE), validate(PlatformValidator.createSuperadmin), PlatformController.createSuperadmin);
 router.get('/billing', authorize(Entity.PLATFORM_BILLING, Action.READ), validate(PlatformValidator.getPlatformBilling), PlatformController.getPlatformBilling);

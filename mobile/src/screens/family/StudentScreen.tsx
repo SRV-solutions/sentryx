@@ -59,6 +59,7 @@ export default function StudentScreen() {
         </Row>
       )}
       {isFamily && <Button title="Escribirle a la escuela" kind="ghost" icon="message-circle" small style={{ alignSelf: 'flex-start' }} onPress={() => nav.navigate('NewThread', { studentId: id })} />}
+      <Button title="Ver la ficha completa" kind="ghost" icon="file-text" small style={{ alignSelf: 'flex-start' }} onPress={() => nav.navigate('Web', { path: `${isFamily ? '/familia' : '/alumnos'}/${id}`, title: 'Ficha completa' })} />
 
       <Row style={{ gap: 8 }}>
         <Chip label="Boletín" active={tab === 'boletin'} onPress={() => setTab('boletin')} />
@@ -99,7 +100,7 @@ export default function StudentScreen() {
               </ScrollView>
             </Card>
           )}
-          {report.data && <T kind="xs" muted>Nota de aprobación: {report.data.level.settings.passingGrade}. El boletín completo para imprimir está en la web.</T>}
+          {report.data && <T kind="xs" muted>Nota de aprobación: {report.data.level.settings.passingGrade}. El boletín completo está en «Ver la ficha completa».</T>}
         </>
       )}
 

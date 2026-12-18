@@ -8,5 +8,8 @@ import { Entity, Action } from '../constants/permissions';
 const router = Router();
 
 router.get('/billing', authorize(Entity.BILLING, Action.READ), validate(BillingValidator.getSchoolBilling), BillingController.getSchoolBilling);
+// Cuentas mensuales del colegio: lo que tiene que pagar, hasta cuándo y con qué interés si se atrasa
+router.get('/billing/invoices', authorize(Entity.BILLING, Action.READ), BillingController.listSchoolInvoices);
+router.get('/billing/invoices/:id', authorize(Entity.BILLING, Action.READ), validate(BillingValidator.getInvoice), BillingController.getSchoolInvoice);
 
 export default router;
