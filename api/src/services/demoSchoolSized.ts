@@ -40,7 +40,8 @@ export const DEMO_DEFAULTS: SizedDemoConfig = {
   studentsPerCourse: 30,
   guardiansPerStudent: 2,
 };
-export const DEMO_LIMITS = { years: { INICIAL: 3, PRIMARIO: 7, SECUNDARIO: 6 } as Record<LevelType, number>, divisions: 6, studentsPerCourse: 45, guardiansPerStudent: 2, students: 2500 };
+// Secundario hasta 7: la técnica y la agraria de las jurisdicciones 6+6 (Provincia de Buenos Aires entre ellas).
+export const DEMO_LIMITS = { years: { INICIAL: 3, PRIMARIO: 7, SECUNDARIO: 7 } as Record<LevelType, number>, divisions: 6, studentsPerCourse: 45, guardiansPerStudent: 2, students: 2500 };
 
 /** Conducción y administración: siempre las mismas 7 cuentas. */
 const STAFF: Array<[string, string, string, SchoolRole, LevelType | null, string, string]> = [

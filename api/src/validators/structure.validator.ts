@@ -1,13 +1,16 @@
 /** Validaciones (zod) de las rutas de structure. */
 import { z } from 'zod';
 import { idParam } from '../lib/http';
-import { LEVEL_TYPES, PERIOD_KINDS, GRADING_MODES } from '../constants/school';
+import { LEVEL_TYPES, PERIOD_KINDS, GRADING_MODES, MAX_GRADE_YEAR } from '../constants/school';
+
+/** Año, grado o sala de un curso (0 = sin año, como las salas que llegan de una importación). */
+const gradeYear = z.number().int().min(0).max(MAX_GRADE_YEAR);
 
 // ----- Divisiones -----
 export const divisionBody = z.object({
   levelId: z.number().int().positive(),
   name: z.string().min(1).max(60),
-  gradeYear: z.number().int().min(0).max(7),
+  gradeYear,
   section: z.string().max(20).nullish(),
   shift: z.string().max(30).nullish(),
 });
@@ -17,7 +20,7 @@ export const subjectBody = z.object({
   levelId: z.number().int().positive(),
   name: z.string().min(2).max(100),
   code: z.string().max(20).nullish(),
-  gradeYear: z.number().int().min(0).max(7).nullish(),
+  gradeYear: gradeYear.nullish(),
   /** Carga horaria semanal (horas cátedra): la usa la regla de promoción por carga horaria. */
   weeklyHours: z.number().min(0).max(40).nullish(),
 });
@@ -67,8 +70,26 @@ export const createLevel = { body: z.object({ type: z.enum(LEVEL_TYPES) }) };
 /** POST /years/:id/current */
 export const setCurrentYear = { params: idParam };
 
-/** POST /divisions */
-export const createDivision = { body: divisionBody };
+/** POST /divisions — academicYearId: el ciclo donde se crea (por defecto el actual; también el siguiente, ya preparado). */
+export const createDivision = { body: divisionBody.extend({ academicYearId: z.number().int().positive().optional() }) };
+
+/**
+ * POST /levels/:id/years — agrega un año entero al nivel (ej: 6º año, o 7º en una técnica) con los mismos cursos
+ * y turnos que el año anterior. gradeYear: por defecto, el que sigue al último. sections: para armar otros cursos
+ * (ej: ["A", "B"]). copySubjects: copia las materias del año anterior cuando el nivel las tiene separadas por año.
+ */
+export const addLevelYear = {
+  params: idParam,
+  body: z
+    .object({
+      gradeYear: z.number().int().min(1).max(MAX_GRADE_YEAR).optional(),
+      academicYearId: z.number().int().positive().optional(),
+      sections: z.array(z.string().trim().min(1).max(10)).max(6).optional(),
+      shift: z.string().trim().min(1).max(30).optional(),
+      copySubjects: z.boolean().default(true),
+    })
+    .default({ copySubjects: true }),
+};
 
 /** PATCH /divisions/:id */
 export const updateDivision = { params: idParam, body: divisionBody.partial() };
@@ -78,7 +99,7 @@ export const deleteDivision = { params: idParam };
 
 /** POST /subjects */
 /** POST /subjects — gradeYears: crearla en varios años a la vez (ej: Matemática en 1º a 5º). */
-export const createSubject = { body: subjectBody.extend({ gradeYears: z.array(z.number().int().min(0).max(7)).max(10).optional() }) };
+export const createSubject = { body: subjectBody.extend({ gradeYears: z.array(gradeYear).max(10).optional() }) };
 
 /** POST /subjects/:id/split */
 export const splitSubject = { params: idParam };
@@ -86,7 +107,7 @@ export const splitSubject = { params: idParam };
 export const splitLevelSubjects = { body: z.object({ levelId: z.number().int().positive() }) };
 
 /** POST /subjects/copy — copia las materias de un año a otros (fromYear null = las comunes a todo el nivel). */
-export const copySubjects = { body: z.object({ levelId: z.number().int().positive(), fromYear: z.number().int().min(0).max(7).nullable(), toYears: z.array(z.number().int().min(0).max(7)).min(1).max(10) }) };
+export const copySubjects = { body: z.object({ levelId: z.number().int().positive(), fromYear: gradeYear.nullable(), toYears: z.array(gradeYear).min(1).max(10) }) };
 
 /** PATCH /subjects/:id */
 export const updateSubject = { params: idParam, body: subjectBody.partial().extend({ active: z.boolean().optional() }) };

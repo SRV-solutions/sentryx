@@ -5,7 +5,9 @@ import { Link } from 'react-router-dom';
 import { CalendarPlus, GraduationCap, UserCheck } from 'lucide-react';
 import { apiGet, apiSend } from '../../../lib/api';
 import { Badge, Card, ErrorBox, Field, Sheet, Skeleton, useToast } from '../../../ui';
-import type { Structure } from '../../../school/types';
+import type { Level, Structure, Subject } from '../../../school/types';
+import { AddYearButton } from '../../../school/AddLevelYear';
+import { yearLabel } from '../../../school/SubjectsEditor';
 import { CredentialsSheet, type Credential } from '../../../school/CredentialsSheet';
 
 type Outcome = 'PROMOTED' | 'REPEATS' | 'GRADUATED';
@@ -76,10 +78,38 @@ const CreateNextYearCard = ({ currentYear }: { currentYear: number }) => {
 };
 
 /**
+ * Cursos del ciclo que viene: salen copiados del actual. Si el colegio abre un año nuevo (6º año, 7º en una técnica,
+ * o el que sigue en un nivel que está creciendo), se agrega acá antes de aplicar la promoción: si no, el último
+ * año figura como egresado.
+ */
+const NextCycleCourses = ({ plan, targetYearId, levels, subjects }: { plan: PromotionPlan; targetYearId: number; levels: Level[]; subjects: Subject[] }) => (
+  <Card>
+    <div className="stack" style={{ gap: 10 }}>
+      <div>
+        <div className="h3">Cursos del ciclo {plan.toYear}</div>
+        <div className="xs muted">Son los mismos que en {plan.fromYear}. Si en {plan.toYear} el colegio abre un año nuevo, agregalo ahora, antes de revisar alumno por alumno: los del último año pasan a promover en vez de egresar y se recalculan las sugerencias.</div>
+      </div>
+      {levels.map((level) => {
+        const courses = plan.targetDivisions.filter((d) => d.levelId === level.id);
+        const years = [...new Set(courses.map((d) => d.gradeYear))].filter((y) => y > 0).sort((a, b) => a - b);
+        // Cursos sin año asignado (salas importadas): se nombran tal cual.
+        const unnumbered = courses.filter((d) => !d.gradeYear).map((d) => d.name);
+        return (
+          <div key={level.id} className="row-between wrap" style={{ gap: 8 }}>
+            <span className="small"><b>{level.name}</b> · {[...years.map((y) => yearLabel(level.type, y)), ...unnumbered].join(' · ') || 'sin cursos'}</span>
+            <AddYearButton level={level} divisions={plan.targetDivisions} subjects={subjects} academicYearId={targetYearId} cycle={plan.toYear} />
+          </div>
+        );
+      })}
+    </div>
+  </Card>
+);
+
+/**
  * Plan de promoción: un destino por alumno y aplicación en un paso. La sugerencia sale del OK docente (Inicial y
  * Primario) o de la regla del nivel aplicada a las notas finales y al POE (Secundario); la conducción decide.
  */
-const PromotionPlanner = ({ targetYearId, onCredentials }: { targetYearId: number; onCredentials: (c: Credential[]) => void }) => {
+const PromotionPlanner = ({ targetYearId, onCredentials, levels, subjects }: { targetYearId: number; onCredentials: (c: Credential[]) => void; levels: Level[]; subjects: Subject[] }) => {
   const qc = useQueryClient();
   const toast = useToast();
   const plan = useQuery({ queryKey: ['promotion-plan', targetYearId], queryFn: () => apiGet<PromotionPlan>(`/school/promotions/plan?targetYearId=${targetYearId}`) });
@@ -158,6 +188,7 @@ const PromotionPlanner = ({ targetYearId, onCredentials }: { targetYearId: numbe
           </div>
         </div>
       </Card>
+      <NextCycleCourses plan={p} targetYearId={targetYearId} levels={levels} subjects={subjects} />
       {p.divisions.filter((g) => g.students.length).map((group) => {
         const repeating = group.students.filter((s) => moves[s.id]?.outcome === 'REPEATS').length;
         return (
@@ -297,7 +328,7 @@ export const AcademicYearTab = () => {
   return (
     <div className="stack-lg">
       <p className="small muted">Ciclo actual: <b>{current.year}</b>. Para cerrar el año: 1) las docentes de Inicial y Primario dan su OK en <Link to="/promocion">Cierre de año</Link>, 2) preparás el ciclo siguiente, 3) revisás quién promueve, repite o egresa, 4) aplicás.</p>
-      {nextYear ? <PromotionPlanner targetYearId={nextYear.id} onCredentials={setCreds} /> : <CreateNextYearCard currentYear={current.year} />}
+      {nextYear ? <PromotionPlanner targetYearId={nextYear.id} onCredentials={setCreds} levels={structure.data!.levels} subjects={structure.data!.subjects} /> : <CreateNextYearCard currentYear={current.year} />}
       <CredentialsSheet items={creds} onClose={() => setCreds([])} title="Cuentas de estudiantes nuevas" />
     </div>
   );

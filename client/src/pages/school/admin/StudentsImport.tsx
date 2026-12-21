@@ -11,7 +11,7 @@ import { parseCSV, CSV_TEMPLATE, downloadText } from '../../../lib/csv';
 import { Card, useToast } from '../../../ui';
 import { useSchool } from '../../../school/SchoolContext';
 import { Entity, Action } from '../../../school/permissions';
-import type { Level, Structure } from '../../../school/types';
+import { MAX_GRADE_YEAR, type Level, type Structure } from '../../../school/types';
 import type { Credential } from '../../../school/CredentialsSheet';
 
 /** "2º 1ª", "2° 1a" y "2o 1A" son el mismo curso; "Secundaria" y "Secundario", el mismo nivel. */
@@ -30,7 +30,7 @@ const levelMatches = (l: Level, raw: string) => {
 const guessGradeYear = (name: string, level?: Level) => {
   if (level?.type === 'INICIAL') return 0;
   const digit = name.match(/\d/)?.[0];
-  return digit ? Math.min(7, Number(digit)) : 1;
+  return digit ? Math.min(MAX_GRADE_YEAR, Number(digit)) : 1;
 };
 
 interface Missing {
@@ -246,7 +246,7 @@ export const StudentsImportCard = ({ structure, onCredentials }: { structure: St
                   </div>
                   <div className="field" style={{ width: 80, margin: 0 }}>
                     <label className="xs">Año</label>
-                    <input className="input" type="number" min={0} max={7} value={d.gradeYear} disabled={!canCreateCourses} onChange={(e) => setDraft(m.key, { gradeYear: Math.max(0, Math.min(7, Number(e.target.value) || 0)) })} />
+                    <input className="input" type="number" min={0} max={MAX_GRADE_YEAR} value={d.gradeYear} disabled={!canCreateCourses} onChange={(e) => setDraft(m.key, { gradeYear: Math.max(0, Math.min(MAX_GRADE_YEAR, Number(e.target.value) || 0)) })} />
                   </div>
                   <div className="field" style={{ flex: '1 1 110px', margin: 0 }}>
                     <label className="xs">Turno (opcional)</label>

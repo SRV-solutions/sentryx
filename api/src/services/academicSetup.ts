@@ -1,6 +1,6 @@
 import { Op, Transaction } from 'sequelize';
 import { Level, Division, Subject, GradingPeriod, Grade, ReportCardPublication, AcademicYear, TeachingAssignment, sequelize } from '../models';
-import { LevelType, PeriodKind, gradingModeOf, kindsForMode } from '../constants/school';
+import { LevelType, PeriodKind, gradingModeOf, kindsForMode, yearName, MAX_GRADE_YEAR, INITIAL_ROOMS } from '../constants/school';
 import { badRequest, conflict } from '../lib/http';
 import { isRegularPeriod } from '../models/school/academics';
 
@@ -14,10 +14,10 @@ import { isRegularPeriod } from '../models/school/academics';
 // ---------------- Estructura por defecto ----------------
 
 export interface DefaultStructureOptions {
-  /** Años de Primaria: 7 en CABA y las jurisdicciones "7+5"; 6 en Provincia de Buenos Aires y las "6+6". */
-  primaryYears: 6 | 7;
-  /** Años de Secundaria: 5 (7+5) o 6 (6+6); la técnica suma uno (6 o 7). */
-  secondaryYears: 5 | 6 | 7;
+  /** Años de Primaria: 7 en CABA y las jurisdicciones "7+5"; 6 en Provincia de Buenos Aires y las "6+6". Menos, si todavía no abrió todos. */
+  primaryYears: number;
+  /** Años de Secundaria: 5 (7+5) o 6 (6+6); la técnica o agraria suma uno (6 o 7). Menos, si se abre de a un año por ciclo. */
+  secondaryYears: number;
   /** Salas de Inicial a crear (2 a 5 años). Por defecto 3, 4 y 5. */
   initialRooms?: number[];
   /** Secciones por grado, ej: ['A'] o ['A', 'B']. Una sola sección no agrega letra al nombre. */
@@ -30,9 +30,9 @@ export interface DefaultStructureOptions {
 
 /** Cursos por nivel: [nombre base, año/grado]. El año ordena la promoción (Sala de 5 → 1º grado). */
 const divisionTemplates = (type: LevelType, options: DefaultStructureOptions): Array<[string, number]> => {
-  if (type === 'INICIAL') return [...new Set(options.initialRooms?.length ? options.initialRooms : [3, 4, 5])].sort().map((n) => [`Sala de ${n}`, n] as [string, number]);
-  if (type === 'PRIMARIO') return Array.from({ length: options.primaryYears }, (_, i) => [`${i + 1}º grado`, i + 1]);
-  return Array.from({ length: options.secondaryYears }, (_, i) => [`${i + 1}º año`, i + 1]);
+  if (type === 'INICIAL') return [...new Set(options.initialRooms?.length ? options.initialRooms : [3, 4, 5])].sort().map((n) => [yearName(type, n), n] as [string, number]);
+  const count = Math.min(MAX_GRADE_YEAR, Math.max(1, type === 'PRIMARIO' ? options.primaryYears : options.secondaryYears));
+  return Array.from({ length: count }, (_, i) => [yearName(type, i + 1), i + 1]);
 };
 
 export const DEFAULT_SUBJECTS: Record<LevelType, string[]> = {
@@ -103,6 +103,97 @@ export const copyDivisionsToYear = async (schoolId: number, fromYearId: number, 
   }
   return created;
 };
+
+// ---------------- Agregar un año a un nivel ----------------
+
+/** Terminación del ordinal escrito con letras: "5to" → "6to", "2do" → "3ro", "1ra" → "2da". */
+const ORDINAL_ENDINGS = ['', 'ro', 'do', 'ro', 'to', 'to', 'to', 'mo'];
+const ordinalEnding = (year: number, previous: string) => {
+  const ending = ORDINAL_ENDINGS[year] ?? '';
+  if (!ending) return previous;
+  const feminine = previous.toLowerCase().endsWith('a');
+  const text = feminine ? `${ending[0]}a` : ending;
+  return previous === previous.toUpperCase() ? text.toUpperCase() : text;
+};
+
+/**
+ * El nombre de un curso llevado a otro año: "5º B" → "6º B", "5to 1ª" → "6to 1ª", "Sala de 4 Azul" → "Sala de 5 Azul".
+ * Cambia solo el primer número que coincide con el año de origen. Devuelve null si el nombre no lo lleva.
+ */
+export const renameToYear = (name: string, fromYear: number, toYear: number): string | null => {
+  let changed = false;
+  const renamed = name.replace(new RegExp(`(^|\\D)${fromYear}(ro|do|er|to|mo|ra|da|ta|ma)?(?![\\d])`, 'i'), (_all, before: string, ending?: string) => {
+    changed = true;
+    return `${before}${toYear}${ending ? ordinalEnding(toYear, ending) : ''}`;
+  });
+  return changed ? renamed : null;
+};
+
+export interface AddYearOptions {
+  /** Por defecto, el que sigue al último año del nivel en ese ciclo. En Inicial hay que indicar la sala. */
+  gradeYear?: number;
+  /** Para armar otros cursos que los del año anterior (ej: ['A', 'B']). Con una sola sección no se agrega letra. */
+  sections?: string[];
+  shift?: string;
+  /** Copia las materias del año anterior cuando el nivel las tiene separadas por año. */
+  copySubjects?: boolean;
+}
+
+/**
+ * Agrega un año entero al nivel en un ciclo (el actual o uno ya preparado): 6º año en un secundario de Provincia,
+ * 7º en una técnica, o el año que el colegio abre este ciclo. Toma como molde el año más cercano que ya exista
+ * (primero el anterior): los mismos cursos, secciones y turnos, y sus materias si el nivel las separa por año.
+ */
+export const addYearToLevel = async (level: Level, academicYearId: number, options: AddYearOptions = {}) =>
+  sequelize.transaction(async (transaction) => {
+    const schoolId = level.schoolId as number;
+    const existing = await Division.findAll({ where: { schoolId, levelId: level.id, academicYearId }, order: [['gradeYear', 'ASC'], ['name', 'ASC']], transaction });
+    const years = [...new Set(existing.map((d) => d.gradeYear))].filter((y) => y > 0).sort((a, b) => a - b);
+    const isInitial = level.type === 'INICIAL';
+    if (isInitial && !options.gradeYear) throw badRequest('Indicá qué sala querés agregar.');
+    const gradeYear = options.gradeYear ?? (years.length ? years[years.length - 1] + 1 : 1);
+    if (isInitial ? !(INITIAL_ROOMS as readonly number[]).includes(gradeYear) : gradeYear < 1 || gradeYear > MAX_GRADE_YEAR) {
+      throw badRequest(isInitial ? 'Las salas de Inicial van de 2 a 5 años.' : `${level.name} ya tiene ${MAX_GRADE_YEAR} años, que es el máximo.`);
+    }
+    if (years.includes(gradeYear)) throw conflict(`${level.name} ya tiene cursos de ${yearName(level.type, gradeYear)} en ese ciclo.`);
+
+    // Molde: el año anterior más cercano; si no hay ninguno antes, el siguiente más cercano.
+    const templateYear = [...years].reverse().find((y) => y < gradeYear) ?? years.find((y) => y > gradeYear) ?? null;
+    const template = templateYear === null ? [] : existing.filter((d) => d.gradeYear === templateYear);
+    const base = yearName(level.type, gradeYear);
+    const fallbackShift = options.shift ?? template[0]?.shift ?? 'Mañana';
+    const planned: Array<{ name: string; section: string | null; shift: string | null }> = options.sections?.length
+      ? options.sections.map((section) => ({ name: options.sections!.length > 1 ? `${base} ${section}` : base, section: options.sections!.length > 1 ? section : null, shift: fallbackShift }))
+      : template.length
+        ? template.map((d) => ({ name: renameToYear(d.name, templateYear!, gradeYear) ?? (d.section ? `${base} ${d.section}` : base), section: d.section, shift: options.shift ?? d.shift }))
+        : [{ name: base, section: null, shift: fallbackShift }];
+
+    const taken = new Set(existing.map((d) => d.name.toLowerCase()));
+    const divisions: Division[] = [];
+    for (const item of planned) {
+      const name = item.name.trim().slice(0, 60);
+      if (taken.has(name.toLowerCase())) continue;
+      taken.add(name.toLowerCase());
+      divisions.push(await Division.create({ schoolId, levelId: level.id, academicYearId, name, gradeYear, section: item.section, shift: item.shift }, { transaction }));
+    }
+    if (!divisions.length) throw conflict(`Los cursos de ${base} ya existen con otro año asignado: revisá el año de cada curso en Estructura.`);
+
+    // Materias: solo hace falta copiarlas si el nivel las tiene por año (las comunes ya valen para el año nuevo).
+    let subjectsCopied = 0;
+    if (options.copySubjects !== false && templateYear !== null) {
+      const [source, own] = await Promise.all([
+        Subject.findAll({ where: { schoolId, levelId: level.id, gradeYear: templateYear, active: true }, transaction }),
+        Subject.findAll({ where: { schoolId, levelId: level.id, gradeYear, active: true }, attributes: ['name'], transaction }),
+      ]);
+      const have = new Set(own.map((s) => s.name.toLowerCase()));
+      for (const s of source) {
+        if (have.has(s.name.toLowerCase())) continue;
+        await Subject.create({ schoolId, levelId: level.id, name: s.name, code: s.code, gradeYear, weeklyHours: s.weeklyHours }, { transaction });
+        subjectsCopied++;
+      }
+    }
+    return { gradeYear, label: base, templateYear, divisions: divisions.map((d) => ({ id: d.id, name: d.name, gradeYear: d.gradeYear, shift: d.shift })), subjectsCopied };
+  });
 
 // ---------------- Esquema de evaluación ----------------
 

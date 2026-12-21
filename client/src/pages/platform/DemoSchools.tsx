@@ -39,7 +39,14 @@ export interface DemoTotals {
 const LEVELS: Array<{ type: LevelType; label: string; yearsLabel: string; maxYears: number; defaults: DemoLevel }> = [
   { type: 'INICIAL', label: 'Inicial', yearsLabel: 'Salas', maxYears: 3, defaults: { years: 3, divisions: 1 } },
   { type: 'PRIMARIO', label: 'Primario', yearsLabel: 'Grados', maxYears: 7, defaults: { years: 7, divisions: 1 } },
-  { type: 'SECUNDARIO', label: 'Secundario', yearsLabel: 'Años', maxYears: 6, defaults: { years: 5, divisions: 1 } },
+  { type: 'SECUNDARIO', label: 'Secundario', yearsLabel: 'Años', maxYears: 7, defaults: { years: 5, divisions: 1 } },
+];
+/** Años de Primaria y Secundaria según la jurisdicción del colegio que se visita (la técnica suma un año de Secundaria). */
+const STRUCTURES: Array<{ label: string; primary: number; secondary: number }> = [
+  { label: 'Ciudad de Buenos Aires (7 y 5)', primary: 7, secondary: 5 },
+  { label: 'Provincia de Buenos Aires (6 y 6)', primary: 6, secondary: 6 },
+  { label: 'Técnica de Ciudad (7 y 6)', primary: 7, secondary: 6 },
+  { label: 'Técnica de Provincia (6 y 7)', primary: 6, secondary: 7 },
 ];
 const DEFAULT_CONFIG: DemoConfig = { levels: Object.fromEntries(LEVELS.map((l) => [l.type, l.defaults])), studentsPerCourse: 30, guardiansPerStudent: 2 };
 
@@ -201,6 +208,14 @@ export const NewDemoSchoolSheet = ({ onClose, onCreated }: { onClose: () => void
         </div>
 
         <h3 className="h3">Niveles y cursos</h3>
+        <div className="chips" style={{ flexWrap: 'wrap' }}>
+          {STRUCTURES.map((x) => {
+            const active = config.levels.PRIMARIO?.years === x.primary && config.levels.SECUNDARIO?.years === x.secondary;
+            return (
+              <button type="button" key={x.label} className={`chip ${active ? 'active' : ''}`} onClick={() => setConfig((c) => ({ ...c, levels: { ...c.levels, ...(c.levels.PRIMARIO ? { PRIMARIO: { ...c.levels.PRIMARIO, years: x.primary } } : {}), ...(c.levels.SECUNDARIO ? { SECUNDARIO: { ...c.levels.SECUNDARIO, years: x.secondary } } : {}) } }))}>{x.label}</button>
+            );
+          })}
+        </div>
         <div className="table-wrap card">
           <table className="table">
             <thead><tr><th>Nivel</th><th>Cuántos años tiene</th><th>Cursos por año</th><th style={{ textAlign: 'right' }}>Total</th></tr></thead>

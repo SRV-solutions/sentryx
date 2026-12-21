@@ -3,16 +3,19 @@ import { z } from 'zod';
 import { idParam } from '../lib/http';
 import { GRADING_SCHEMES } from '../services/academicSetup';
 import { LEAVE_REASONS } from '../models/school/people';
-import { PERIOD_KINDS } from '../constants/school';
+import { PERIOD_KINDS, MAX_GRADE_YEAR } from '../constants/school';
 
 const dateRange = z.object({ startDate: z.string().date(), endDate: z.string().date() });
 
 /** POST /structure/defaults — salas, grados y años por defecto para un colegio nuevo. */
 export const createDefaultStructure = {
   body: z.object({
-    primaryYears: z.union([z.literal(6), z.literal(7)]).default(6),
-    // 5 (CABA y las jurisdicciones 7+5), 6 (PBA y las 6+6, o técnica de las 7+5) o 7 (técnica de las 6+6).
-    secondaryYears: z.union([z.literal(5), z.literal(6), z.literal(7)]).default(6),
+    // Lo habitual: 7 (CABA y las jurisdicciones 7+5) o 6 (Provincia de Buenos Aires y las 6+6). Menos, si el colegio
+    // todavía no abrió todos los grados.
+    primaryYears: z.number().int().min(1).max(MAX_GRADE_YEAR).default(6),
+    // Lo habitual: 5 (7+5), 6 (6+6, o técnica de las 7+5) o 7 (técnica o agraria de las 6+6). Menos, si el secundario
+    // se está abriendo de a un año por ciclo.
+    secondaryYears: z.number().int().min(1).max(MAX_GRADE_YEAR).default(6),
     /** Salas de Inicial: 2, 3, 4 y 5 años. */
     initialRooms: z.array(z.number().int().min(2).max(5)).min(1).max(4).default([3, 4, 5]),
     sections: z.array(z.string().trim().min(1).max(10)).max(6).default(['A']),

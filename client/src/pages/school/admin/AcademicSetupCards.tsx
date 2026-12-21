@@ -5,7 +5,8 @@ import { Wand2, CalendarRange, Pencil, Trash2 } from 'lucide-react';
 import { apiGet, apiSend } from '../../../lib/api';
 import { useSchool } from '../../../school/SchoolContext';
 import { Card, Field, Sheet, useToast, Badge } from '../../../ui';
-import type { Structure, Division } from '../../../school/types';
+import { MAX_GRADE_YEAR, type Structure, type Division, type Level } from '../../../school/types';
+import { YearSelect } from '../../../school/AddLevelYear';
 
 type Scheme = 'TRIMESTRAL' | 'BIMESTRAL';
 
@@ -20,7 +21,7 @@ export const DefaultStructureCard = ({ structure }: { structure: Structure }) =>
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);
-  const [options, setOptions] = useState({ primaryYears: 6 as 6 | 7, secondaryYears: 6 as 5 | 6 | 7, initialRooms: [3, 4, 5], sections: 'A', shift: 'Mañana', createSubjects: true });
+  const [options, setOptions] = useState({ primaryYears: 6, secondaryYears: 6, initialRooms: [3, 4, 5], sections: 'A', shift: 'Mañana', createSubjects: true });
   const [jurisdiction, setJurisdiction] = useState('');
   const [technical, setTechnical] = useState(false);
   /** La jurisdicción define cuántos años tiene cada nivel; la técnica suma un año de Secundaria. */
@@ -28,7 +29,7 @@ export const DefaultStructureCard = ({ structure }: { structure: Structure }) =>
     setJurisdiction(name);
     setTechnical(tech);
     const seven = SEVEN_FIVE.includes(name);
-    if (name) setOptions((o) => ({ ...o, primaryYears: seven ? 7 : 6, secondaryYears: ((seven ? 5 : 6) + (tech ? 1 : 0)) as 5 | 6 | 7 }));
+    if (name) setOptions((o) => ({ ...o, primaryYears: seven ? 7 : 6, secondaryYears: (seven ? 5 : 6) + (tech ? 1 : 0) }));
   };
   const hasInitial = structure.levels.some((l) => l.type === 'INICIAL');
   const hasSecondary = structure.levels.some((l) => l.type === 'SECUNDARIO');
@@ -62,14 +63,14 @@ export const DefaultStructureCard = ({ structure }: { structure: Structure }) =>
       </Card>
       <Sheet open={open} onClose={() => setOpen(false)} title="Estructura por defecto">
         <form className="stack" onSubmit={(e: FormEvent) => (e.preventDefault(), create.mutate())}>
-          <p className="small muted">Elegí la jurisdicción y se acomodan los años de cada nivel; igual podés cambiarlos. Después podés renombrar, borrar o agregar cursos a mano.</p>
+          <p className="small muted">Elegí la jurisdicción y se acomodan los años de cada nivel; igual podés cambiarlos. Si el colegio todavía no abrió todos los años, cargá solo los que tiene: después se agregan de a uno desde Estructura.</p>
           <Field label="Jurisdicción" hint="Ciudad de Buenos Aires: 7 grados y 5 años. Provincia de Buenos Aires: 6 y 6.">
             <select className="select" value={jurisdiction} onChange={(e) => applyJurisdiction(e.target.value, technical)}>
               <option value="">Elegir a mano</option>
               {JURISDICTIONS.map((j) => <option key={j} value={j}>{j}</option>)}
             </select>
           </Field>
-          {hasSecondary && <label className="row small"><input type="checkbox" checked={technical} onChange={(e) => (jurisdiction ? applyJurisdiction(jurisdiction, e.target.checked) : (setTechnical(e.target.checked), setOptions((o) => ({ ...o, secondaryYears: Math.min(7, Math.max(5, o.secondaryYears + (e.target.checked ? 1 : -1))) as 5 | 6 | 7 }))))} /> Secundaria técnica (un año más)</label>}
+          {hasSecondary && <label className="row small"><input type="checkbox" checked={technical} onChange={(e) => (jurisdiction ? applyJurisdiction(jurisdiction, e.target.checked) : (setTechnical(e.target.checked), setOptions((o) => ({ ...o, secondaryYears: Math.min(MAX_GRADE_YEAR, Math.max(1, o.secondaryYears + (e.target.checked ? 1 : -1))) }))))} /> Secundaria técnica o agraria (un año más)</label>}
           {hasInitial && (
             <Field label="Salas de Inicial">
               <div className="chips">
@@ -78,17 +79,17 @@ export const DefaultStructureCard = ({ structure }: { structure: Structure }) =>
             </Field>
           )}
           {hasPrimary && (
-            <Field label="Años de Primaria">
-              <div className="chips">
-                {[6, 7].map((n) => <button type="button" key={n} className={`chip ${options.primaryYears === n ? 'active' : ''}`} onClick={() => setOptions({ ...options, primaryYears: n as 6 | 7 })}>{n} grados</button>)}
-              </div>
+            <Field label="Grados de Primaria" hint="7 en Ciudad de Buenos Aires, 6 en Provincia. Menos, si todavía no abrieron todos.">
+              <select className="select" value={options.primaryYears} onChange={(e) => setOptions({ ...options, primaryYears: Number(e.target.value) })}>
+                {Array.from({ length: MAX_GRADE_YEAR }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n === 1 ? 'Solo 1º grado' : `1º a ${n}º grado`}</option>)}
+              </select>
             </Field>
           )}
           {hasSecondary && (
-            <Field label="Años de Secundaria">
-              <div className="chips">
-                {[5, 6, 7].map((n) => <button type="button" key={n} className={`chip ${options.secondaryYears === n ? 'active' : ''}`} onClick={() => setOptions({ ...options, secondaryYears: n as 5 | 6 | 7 })}>{n} años</button>)}
-              </div>
+            <Field label="Años de Secundaria" hint="5 en Ciudad de Buenos Aires, 6 en Provincia; la técnica suma uno (6 o 7). Menos, si se abre de a un año por ciclo.">
+              <select className="select" value={options.secondaryYears} onChange={(e) => setOptions({ ...options, secondaryYears: Number(e.target.value) })}>
+                {Array.from({ length: MAX_GRADE_YEAR }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n === 1 ? 'Solo 1º año' : `1º a ${n}º año`}</option>)}
+              </select>
             </Field>
           )}
           <Field label="Secciones por grado" hint='Separadas por coma. Ej: "A" o "A, B" (con una sola no se agrega letra al nombre).'>
@@ -262,7 +263,7 @@ export const FinalGradeCard = ({ structure }: { structure: Structure }) => {
   );
 };
 
-export const EditDivisionButton = ({ division }: { division: Division }) => {
+export const EditDivisionButton = ({ division, levelType }: { division: Division; levelType: Level['type'] }) => {
   const qc = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -286,7 +287,7 @@ export const EditDivisionButton = ({ division }: { division: Division }) => {
         <form className="stack" onSubmit={(e: FormEvent) => (e.preventDefault(), save.mutate())}>
           <Field label="Nombre"><input className="input" required maxLength={60} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
           <div className="grid grid-2">
-            <Field label="Año / grado" hint="Ordena la promoción anual (ej: 4 para 4º grado)."><input className="input" type="number" min={0} max={7} value={form.gradeYear} onChange={(e) => setForm({ ...form, gradeYear: Number(e.target.value) })} /></Field>
+            <Field label="Año / grado" hint="Ordena la promoción anual (ej: 4 para 4º grado)."><YearSelect type={levelType} value={form.gradeYear} onChange={(gradeYear) => setForm({ ...form, gradeYear })} /></Field>
             <Field label="Turno">
               <select className="select" value={form.shift} onChange={(e) => setForm({ ...form, shift: e.target.value })}>
                 {['Mañana', 'Tarde', 'Vespertino', 'Jornada completa'].map((x) => <option key={x}>{x}</option>)}

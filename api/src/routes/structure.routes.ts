@@ -21,6 +21,8 @@ router.post('/levels', authorize(Entity.SCHOOL, Action.UPDATE), validate(Structu
 router.post('/years/:id/current', authorize(Entity.SCHOOL, Action.UPDATE), validate(StructureValidator.setCurrentYear), StructureController.setCurrentYear);
 // Crear cursos: quien configura la institución, o la conducción de un nivel en su nivel (lo controla el controlador).
 router.post('/divisions', (req, _res, next) => next(req.schoolSession?.can(Entity.SCHOOL, Action.UPDATE) || req.schoolSession?.courseLevelIds.length ? undefined : forbidden('No tenés permiso para crear cursos.')), validate(StructureValidator.createDivision), StructureController.createDivision);
+// Agregar un año entero al nivel (6º, 7º, o el que el colegio abre este ciclo): mismos permisos que crear un curso.
+router.post('/levels/:id/years', (req, _res, next) => next(req.schoolSession?.can(Entity.SCHOOL, Action.UPDATE) || req.schoolSession?.courseLevelIds.length ? undefined : forbidden('No tenés permiso para crear cursos.')), validate(StructureValidator.addLevelYear), StructureController.addLevelYear);
 router.patch('/divisions/:id', authorize(Entity.SCHOOL, Action.UPDATE), validate(StructureValidator.updateDivision), StructureController.updateDivision);
 router.delete('/divisions/:id', authorize(Entity.SCHOOL, Action.UPDATE), validate(StructureValidator.deleteDivision), StructureController.deleteDivision);
 // Materias: quien configura la institución, o la conducción de un nivel en su nivel (lo controla el controlador).

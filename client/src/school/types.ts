@@ -122,6 +122,10 @@ export interface PromotionRule {
   maxHeavyPending?: number | null;
 }
 
+/** Tope de años de un nivel (espejo de api/src/constants/school.ts): ninguna jurisdicción pasa de 7. */
+export const MAX_GRADE_YEAR = 7;
+/** Salas de Inicial (edad). */
+export const INITIAL_ROOMS = [2, 3, 4, 5] as const;
 export interface Level { id: number; type: LevelType; name: string; settings: LevelSettings }
 export interface Division { id: number; name: string; levelId: number; gradeYear?: number; shift?: string | null; studentCount?: string | number; /** Docente a cargo del curso (maestra de grado o de sala). */ homeroomTeacherId?: number | null; TeachingAssignments?: Assignment[] }
 export interface Subject { id: number; name: string; levelId: number; code?: string | null; gradeYear?: number | null; /** Carga horaria semanal (horas cátedra). */ weeklyHours?: number | null }

@@ -10,6 +10,7 @@ import { ensurePeriods } from '../services/schoolSetup';
 import { audit } from '../services/audit';
 import { RoleCode, isStaffRole } from '../constants/roles';
 import { assertCanGrant, assertSelfRole } from '../services/access';
+import { addYearToLevel, type AddYearOptions } from '../services/academicSetup';
 
 /** Estructura visible para el usuario: niveles, divisiones (según alcance), materias y períodos del ciclo. */
 // GET /structure
@@ -92,28 +93,56 @@ const assertAssignLevel = (session: SchoolSession, levelId: number) => {
   if (!session.can(Entity.SCHOOL, Action.UPDATE) && !session.courseLevelIds.includes(levelId)) throw forbidden('Ese curso es de un nivel que no está a tu cargo.');
 };
 
+/**
+ * Ciclo donde se crean cursos: el actual o uno posterior (el que se preparó para la promoción). Un ciclo cerrado
+ * no se toca.
+ */
+const resolveTargetYear = async (session: SchoolSession, academicYearId?: number | null) => {
+  if (!session.academicYearId) throw badRequest('Primero creá el ciclo lectivo.');
+  if (!academicYearId || academicYearId === session.academicYearId) return session.academicYearId;
+  const [current, target] = await Promise.all([AcademicYear.findByPk(session.academicYearId), AcademicYear.findOne({ where: { id: academicYearId, schoolId: session.schoolId } })]);
+  if (!current || !target) throw notFound('Ciclo lectivo inexistente.');
+  if (target.year < current.year) throw badRequest(`El ciclo ${target.year} ya terminó: no se le agregan cursos.`);
+  return target.id;
+};
+
 // POST /divisions
 export const createDivision = asyncHandler(async (req, res) => {
     const session = req.schoolSession!;
-    if (!session.academicYearId) throw badRequest('Primero creá el ciclo lectivo.');
-    const level = await Level.findOne({ where: { id: req.body.levelId, schoolId: session.schoolId } });
+    const { academicYearId: wantedYearId, ...body } = req.body as { levelId: number; name: string; gradeYear: number; section?: string | null; shift?: string | null; academicYearId?: number };
+    const academicYearId = await resolveTargetYear(session, wantedYearId);
+    const level = await Level.findOne({ where: { id: body.levelId, schoolId: session.schoolId } });
     if (!level) throw notFound('Nivel inexistente.');
     // Cada directivo crea cursos de su nivel (la Representante Legal y quien tiene toda la institución, de cualquiera).
     if (!session.can(Entity.SCHOOL, Action.UPDATE) && !session.courseLevelIds.includes(level.id)) throw forbidden(`No podés crear cursos en ${level.name}: no es un nivel a tu cargo.`);
-    const name = String(req.body.name).trim();
-    const same = await Division.findOne({ where: { schoolId: session.schoolId, levelId: level.id, academicYearId: session.academicYearId, name: sequelize.where(sequelize.fn('lower', sequelize.col('name')), name.toLowerCase()) } as never });
+    const name = String(body.name).trim();
+    const same = await Division.findOne({ where: { schoolId: session.schoolId, levelId: level.id, academicYearId, name: sequelize.where(sequelize.fn('lower', sequelize.col('name')), name.toLowerCase()) } as never });
     if (same) throw badRequest(`Ya existe el curso ${same.name} en ${level.name}.`);
     const division = await Division.create({
+      ...body,
       name,
-      ...req.body,
-      section: req.body.section ?? null,
-      shift: req.body.shift ?? null,
+      section: body.section ?? null,
+      shift: body.shift ?? null,
       schoolId: session.schoolId,
-      academicYearId: session.academicYearId,
+      academicYearId,
     });
     await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'Division', entityId: division.id, action: 'create', after: { name: division.name, levelId: level.id } });
     invalidateSchoolSession();
     res.status(201).json(division);
+  });
+
+// POST /levels/:id/years — agrega un año entero al nivel (los mismos cursos y turnos que el año anterior).
+export const addLevelYear = asyncHandler(async (req, res) => {
+    const session = req.schoolSession!;
+    const level = await Level.findOne({ where: { id: req.params.id, schoolId: session.schoolId } });
+    if (!level) throw notFound('Nivel inexistente.');
+    if (!session.can(Entity.SCHOOL, Action.UPDATE) && !session.courseLevelIds.includes(level.id)) throw forbidden(`No podés crear cursos en ${level.name}: no es un nivel a tu cargo.`);
+    const { academicYearId, ...options } = req.body as AddYearOptions & { academicYearId?: number };
+    const yearId = await resolveTargetYear(session, academicYearId);
+    const result = await addYearToLevel(level, yearId, options);
+    await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'Level', entityId: level.id, action: 'add-year', after: { academicYearId: yearId, gradeYear: result.gradeYear, divisions: result.divisions.map((d) => d.name), subjectsCopied: result.subjectsCopied } });
+    invalidateSchoolSession();
+    res.status(201).json(result);
   });
 
 // PATCH /divisions/:id
@@ -145,7 +174,7 @@ export const createSubject = asyncHandler(async (req, res) => {
     const session = req.schoolSession!;
     if (!(await Level.count({ where: { id: req.body.levelId, schoolId: session.schoolId } }))) throw notFound('Nivel inexistente.');
     assertAssignLevel(session, req.body.levelId);
-    const { gradeYears, ...body } = req.body as { levelId: number; name: string; code?: string | null; gradeYear?: number | null; gradeYears?: number[] };
+    const { gradeYears, ...body } = req.body as { levelId: number; name: string; code?: string | null; gradeYear?: number | null; gradeYears?: number[]; weeklyHours?: number | null };
     const years: Array<number | null> = gradeYears?.length ? [...new Set(gradeYears)] : [body.gradeYear ?? null];
     const created: Subject[] = [];
     const skipped: string[] = [];
@@ -155,7 +184,7 @@ export const createSubject = asyncHandler(async (req, res) => {
         skipped.push(gradeYear === null ? 'todos los años' : `${gradeYear}º`);
         continue;
       }
-      created.push(await Subject.create({ levelId: body.levelId, name: body.name.trim(), code: body.code ?? null, gradeYear, schoolId: session.schoolId }));
+      created.push(await Subject.create({ levelId: body.levelId, name: body.name.trim(), code: body.code ?? null, gradeYear, weeklyHours: body.weeklyHours ?? null, schoolId: session.schoolId }));
     }
     if (!created.length) throw badRequest(`"${body.name}" ya existe en ${skipped.join(', ')}.`);
     await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'Subject', action: 'create', after: { name: body.name, levelId: body.levelId, years } });

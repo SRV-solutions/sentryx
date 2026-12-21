@@ -3,6 +3,18 @@
 export const LEVEL_TYPES = ['INICIAL', 'PRIMARIO', 'SECUNDARIO'] as const;
 export type LevelType = (typeof LEVEL_TYPES)[number];
 
+/**
+ * Tope de años de un nivel. En Argentina cada jurisdicción elige: Primaria de 7 y Secundaria de 5 (Ciudad de
+ * Buenos Aires y otras once) o 6 y 6 (Provincia de Buenos Aires y otras once). La secundaria técnica o agraria suma
+ * un año: 6 en las primeras, 7 en las segundas. Ningún nivel pasa de 7. Cuántos tiene cada colegio lo definen sus
+ * cursos, no esta constante.
+ */
+export const MAX_GRADE_YEAR = 7;
+/** Salas de Inicial que se pueden crear (edad). */
+export const INITIAL_ROOMS = [2, 3, 4, 5] as const;
+/** "Sala de 4", "3º grado", "6º año". */
+export const yearName = (type: LevelType, year: number) => (type === 'INICIAL' ? `Sala de ${year}` : type === 'PRIMARIO' ? `${year}º grado` : `${year}º año`);
+
 // Roles, categorías y permisos: catálogo único en roles.ts.
 export {
   SCHOOL_ROLES,
