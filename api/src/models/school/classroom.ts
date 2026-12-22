@@ -9,8 +9,11 @@ import {
 } from 'sequelize';
 import { sequelize } from '../../config/database';
 
-/** PAYROLL: recibos de sueldo (solo los ve la persona y administración). EVENT y PROGRAM: espacio de un acto y programas. */
-export const FILE_PURPOSES = ['MATERIAL', 'ANNOUNCEMENT', 'MESSAGE', 'OTHER', 'PAYROLL', 'EVENT', 'PROGRAM', 'PAYMENT'] as const;
+/**
+ * PAYROLL: recibos de sueldo (solo los ve la persona y administración). EVENT y PROGRAM: espacio de un acto y programas.
+ * PAYMENT: comprobantes de las familias. BILLING: comprobante de la transferencia del colegio a Sentryx.
+ */
+export const FILE_PURPOSES = ['MATERIAL', 'ANNOUNCEMENT', 'MESSAGE', 'OTHER', 'PAYROLL', 'EVENT', 'PROGRAM', 'PAYMENT', 'BILLING'] as const;
 export type FilePurpose = (typeof FILE_PURPOSES)[number];
 
 /**

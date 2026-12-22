@@ -40,6 +40,7 @@ import playRoutes from './play.routes';
 import absencesRoutes from './absences.routes';
 import paymentsRoutes from './payments.routes';
 import documentsRoutes from './documents.routes';
+import fiscalRoutes from './fiscal.routes';
 
 /**
  * MAPA DE LA API
@@ -101,5 +102,6 @@ school.use(eventsRoutes);
 school.use(teachingRoutes);
 school.use(paymentsRoutes);
 school.use(documentsRoutes);
+school.use(fiscalRoutes);
 
 apiRouter.use('/school', school);

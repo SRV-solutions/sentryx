@@ -25,6 +25,10 @@ router.get('/payments/summary', authorize(Entity.PAYMENTS, Action.READ), Payment
 router.get('/payments/charges', authorize(Entity.PAYMENTS, Action.READ), validate(PaymentsValidator.listCharges), PaymentsController.listCharges);
 router.post('/payments/charges/:id/mark-paid', authorize(Entity.PAYMENTS, Action.UPDATE), validate(PaymentsValidator.markPaid), PaymentsController.markPaid);
 router.post('/payments/charges/:id/cancel', authorize(Entity.PAYMENTS, Action.UPDATE), validate(PaymentsValidator.cancelCharge), PaymentsController.cancelCharge);
+// Deuda por alumno: cuánto debe cada uno respecto de lo facturado, y el registro de sus pagos (totales o parciales).
+router.get('/payments/debtors', authorize(Entity.PAYMENTS, Action.READ), validate(PaymentsValidator.listDebtors), PaymentsController.listDebtors);
+router.get('/payments/students/:id/account', authorize(Entity.PAYMENTS, Action.READ), validate(PaymentsValidator.studentAccount), PaymentsController.getStudentAccount);
+router.post('/payments/students/:id/mark-paid', authorize(Entity.PAYMENTS, Action.UPDATE), validate(PaymentsValidator.payStudent), PaymentsController.payStudent);
 router.get('/payments/batches', authorize(Entity.PAYMENTS, Action.READ), PaymentsController.listBatches);
 router.get('/payments/students', authorize(Entity.PAYMENTS, Action.CREATE), validate(PaymentsValidator.divisionStudents), PaymentsController.listDivisionStudents);
 router.post('/payments/batches/preview', authorize(Entity.PAYMENTS, Action.CREATE), validate(PaymentsValidator.previewBatch), PaymentsController.previewBatch);

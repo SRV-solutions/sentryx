@@ -1,10 +1,13 @@
 /** Consola de Sentryx: cuentas mensuales de todos los colegios (ver, registrar el pago, anular, recalcular). */
 import { Op } from 'sequelize';
 import { asyncHandler, notFound, conflict, badRequest } from '../lib/http';
-import { School, SchoolInvoice } from '../models';
+import { School, SchoolInvoice, SchoolInvoicePayment } from '../models';
 import { audit } from '../services/audit';
 import { todayLocal } from '../lib/cycles';
 import { invoiceView, payInvoice, recalculateInvoice, runInvoicing } from '../services/schoolInvoices';
+import { platformFiscalStates } from '../services/fiscal';
+import { issuerBlocker } from '../services/arca/issuer';
+import { srvAccount, transfersFor } from './arca.controller';
 
 const withoutLines = { exclude: ['lines'] };
 
@@ -36,13 +39,24 @@ export const listInvoices = asyncHandler(async (req, res) => {
     School.findAll({ attributes: ['id', 'name', 'isDemo'] }),
   ]);
   const schoolOf = new Map(schools.map((s) => [s.id, s]));
-  const invoices = rows.map((inv) => ({ ...invoiceView(inv, today), note: inv.note, schoolName: schoolOf.get(inv.schoolId)?.name ?? `Colegio ${inv.schoolId}`, demo: !!schoolOf.get(inv.schoolId)?.isDemo }));
+  const [fiscal, transfers, account] = await Promise.all([platformFiscalStates(rows), transfersFor(rows.map((r) => r.id)), srvAccount()]);
+  const invoices = rows.map((inv) => ({
+    ...invoiceView(inv, today),
+    note: inv.note,
+    schoolName: schoolOf.get(inv.schoolId)?.name ?? `Colegio ${inv.schoolId}`,
+    demo: !!schoolOf.get(inv.schoolId)?.isDemo,
+    // Factura de ARCA: el comprobante (si se pidió) y, si todavía no se puede emitir, por qué.
+    fiscal: fiscal.states.get(inv.id)?.fiscal ?? null,
+    fiscalBlocker: fiscal.states.get(inv.id)?.blocker ?? null,
+    transfer: transfers.get(inv.id) ?? null,
+  }));
   // Los colegios de demostración se listan, pero no suman.
   const real = invoices.filter((i) => !i.demo);
   const sum = (list: typeof real, pick: (i: (typeof real)[number]) => number) => Math.round(list.reduce((t, i) => t + pick(i), 0) * 100) / 100;
   res.json({
     today,
     invoices,
+    arca: { ready: !issuerBlocker(fiscal.issuer), blocker: issuerBlocker(fiscal.issuer), environment: fiscal.issuer?.environment ?? null, hasAccount: !!account },
     totals: {
       pending: sum(real.filter((i) => i.state === 'PENDING'), (i) => i.amount),
       overdue: sum(real.filter((i) => i.state === 'OVERDUE'), (i) => i.totalDue),
@@ -75,6 +89,8 @@ export const payInvoiceHandler = asyncHandler(async (req, res) => {
   if (input.paidAt && input.paidAt > todayLocal()) throw badRequest('La fecha de pago no puede ser futura.');
   const before = snapshot(invoice);
   await payInvoice(invoice, input, req.user!.id);
+  // Si el colegio había informado la transferencia, queda confirmada con este pago.
+  await SchoolInvoicePayment.update({ status: 'APPROVED', reviewedById: req.user!.id, reviewedAt: new Date() }, { where: { invoiceId: invoice.id, status: 'PENDING' } });
   await log(req, invoice, 'pay', before);
   res.json({ ...invoiceView(invoice), note: invoice.note });
 });

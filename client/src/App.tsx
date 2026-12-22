@@ -74,6 +74,8 @@ const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'))
 const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'));
 const PlatformSchoolsPage = lazy(() => import('./pages/platform/PlatformSchoolsPage'));
 const PlatformBillingPage = lazy(() => import('./pages/platform/PlatformBillingPage'));
+const PlatformArcaPage = lazy(() => import('./pages/platform/PlatformArcaPage'));
+const FiscalPrintPage = lazy(() => import('./pages/school/FiscalPrintPage'));
 const PlatformSupportPage = lazy(() => import('./pages/platform/PlatformSupportPage'));
 const PlatformAuditPage = lazy(() => import('./pages/platform/PlatformAuditPage'));
 const PlatformTeamPage = lazy(() => import('./pages/platform/PlatformTeamPage'));
@@ -213,6 +215,7 @@ export default function App() {
             <Route path="/conformidades" element={<ConsentsPage />} />
             <Route path="/conformidades/:id" element={<Need perm={[Entity.CONSENTS, Action.READ]}><ConsentDetailPage /></Need>} />
             <Route path="/constancia/:code" element={<CertificatePrintPage />} />
+            <Route path="/facturas/:id" element={<FiscalPrintPage />} />
             <Route path="/personas/:id" element={<PersonPage />} />
             <Route path="/perfil/me" element={<ProfilePage />} />
             <Route path="/canales" element={<ChannelsPage />} />
@@ -235,6 +238,8 @@ export default function App() {
             <Route path="/sin-colegio" element={<NoSchoolPage />} />
             <Route path="/plataforma" element={<RequireSuperAdmin><PlatformSchoolsPage /></RequireSuperAdmin>} />
             <Route path="/plataforma/facturacion" element={<RequireSuperAdmin><PlatformBillingPage /></RequireSuperAdmin>} />
+            <Route path="/plataforma/arca" element={<RequireSuperAdmin><PlatformArcaPage /></RequireSuperAdmin>} />
+            <Route path="/plataforma/facturas/:id" element={<RequireSuperAdmin><FiscalPrintPage platform /></RequireSuperAdmin>} />
             <Route path="/plataforma/reportes" element={<RequireSuperAdmin><PlatformSupportPage /></RequireSuperAdmin>} />
             <Route path="/plataforma/auditoria" element={<RequireSuperAdmin><PlatformAuditPage /></RequireSuperAdmin>} />
             <Route path="/plataforma/equipo" element={<RequireSuperAdmin><PlatformTeamPage /></RequireSuperAdmin>} />

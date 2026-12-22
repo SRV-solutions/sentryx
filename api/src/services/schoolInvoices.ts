@@ -8,7 +8,8 @@
  *  - vence el día pactado (por defecto, el 15). Si se emite tarde, nunca vence antes de MIN_DAYS_TO_PAY días;
  *  - pasado el vencimiento suma un interés simple, en % mensual, proporcional a los días de atraso.
  * Sin acuerdo, o con la cuenta mensual apagada, no se emite nada.
- * La cuenta queda congelada al emitirse. No es el comprobante fiscal: la factura la emite SRV por ARCA.
+ * La cuenta queda congelada al emitirse. No es el comprobante fiscal: la factura la emite SRV por ARCA
+ * (services/fiscal.ts): sale sola al emitirse la cuenta si el emisor de SRV está activo; si no, se anota a mano.
  */
 import { Op } from 'sequelize';
 import { School, SchoolContract, SchoolInvoice, UserRole } from '../models';
@@ -18,6 +19,7 @@ import { cycleOf, todayLocal } from '../lib/cycles';
 import { contractFor } from './contracts';
 import { BillingLine, priceCycleWith } from './billing';
 import { notify } from './notifications';
+import { autoIssuePlatformFiscal, issueSchoolInvoiceFiscal, platformBlocker, platformIssuer } from './fiscal';
 
 /** Si la cuenta se emite con el mes avanzado, el colegio tiene al menos estos días para pagarla. */
 export const MIN_DAYS_TO_PAY = 7;
@@ -115,6 +117,10 @@ export const ensureInvoice = async (schoolId: number) => {
     return saved;
   }
   if (created) {
+    // Factura de ARCA: si el emisor de SRV está activo y el colegio tiene sus datos fiscales, se pide sola (sin
+    // demorar la cuenta). Si falla, queda pendiente con el motivo y se reintenta desde Facturación global.
+    const fiscalBlocker = platformBlocker(await platformIssuer(), await School.findByPk(schoolId, { attributes: ['isDemo', 'fiscalData'] }));
+    if (!fiscalBlocker) issueSchoolInvoiceFiscal(invoice.id, null).catch((err) => console.error('[arca] cuenta', invoice.id, (err as Error).message));
     notify({
       userIds: await schoolPayers(schoolId),
       title: `Cuenta de Sentryx de ${monthName(cycle)}`,
@@ -126,7 +132,7 @@ export const ensureInvoice = async (schoolId: number) => {
     notify({
       userIds: await platformTeam(),
       title: `Cuenta emitida: ${school.name}`,
-      message: `${monthName(cycle)}: ${money(invoice.amount)} por ${invoice.people} personas. Vence el ${shortDate(invoice.dueDate)}. Falta emitir la factura por ARCA y anotar su número.`,
+      message: `${monthName(cycle)}: ${money(invoice.amount)} por ${invoice.people} personas. Vence el ${shortDate(invoice.dueDate)}. ${fiscalBlocker ? `La factura de ARCA no sale sola: ${fiscalBlocker}` : 'La factura de ARCA se está emitiendo sola.'}`,
       type: 'payment',
       link: '/plataforma/facturacion',
       email: 'fallback',
@@ -193,6 +199,8 @@ export const runInvoicing = async () => {
       console.error('[invoices] colegio', c.schoolId, err);
     }
   }
+  // Facturas de ARCA de las cuentas del mes que todavía no la tienen (o quedaron en duda).
+  await autoIssuePlatformFiscal().catch((err) => console.error('[arca] tarea', err));
   await sendInvoiceReminders();
 };
 

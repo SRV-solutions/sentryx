@@ -27,6 +27,7 @@ import { Channel, ChannelMessage, ChannelRead, ChannelMute } from './school/chan
 import { PlanAssignment, PlanRequest } from './school/plans';
 import { SchoolContract } from './school/contracts';
 import { PaymentAccount, FeeBatch, FeeCharge, PaymentProof } from './school/payments';
+import { ArcaIssuer, FiscalInvoice, PlatformSetting, SchoolInvoicePayment } from './school/fiscal';
 import { EnrollmentCertificate, ConsentForm, ConsentResponse } from './school/documents';
 import { ReportCardTemplate, ReportIndicator, IndicatorGrade, StudentReportData } from './school/reportCards';
 import { PoeSheet, PoeEntry } from './school/poe';
@@ -227,4 +228,5 @@ export {
   ConductRecord, SchoolContract, PaymentAccount, FeeBatch, FeeCharge, PaymentProof, EnrollmentCertificate, ConsentForm, ConsentResponse,
   ReportCardTemplate, ReportIndicator, IndicatorGrade, StudentReportData, PoeSheet, PoeEntry,
   PromotionProposal, PendingSubject,
+  ArcaIssuer, FiscalInvoice, PlatformSetting, SchoolInvoicePayment,
 };

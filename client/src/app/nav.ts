@@ -1,6 +1,6 @@
 import {
   Home, Megaphone, UserRound, ClipboardCheck, BookOpenCheck, BellRing, GraduationCap,
-  HandCoins, Wallet, FileSignature, Settings, Baby, School, FolderOpen, Contact, Hash, Receipt, Building2, LifeBuoy, ShieldCheck, CalendarDays, BookOpen, Gamepad2, IdCard, Briefcase, Gem, BarChart3, CircleHelp,
+  HandCoins, Wallet, FileSignature, FileKey2, Settings, Baby, School, FolderOpen, Contact, Hash, Receipt, Building2, LifeBuoy, ShieldCheck, CalendarDays, BookOpen, Gamepad2, IdCard, Briefcase, Gem, BarChart3, CircleHelp,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { SchoolSession } from '../school/types';
@@ -91,6 +91,7 @@ export const buildNav = (opts: {
     // Equipo de Sentryx: alta de colegios y facturación de todos.
     items.push({ to: '/plataforma', label: 'Colegios', icon: Building2, section: 'platform' });
     items.push({ to: '/plataforma/facturacion', label: 'Facturación global', icon: Receipt, section: 'platform' });
+    items.push({ to: '/plataforma/arca', label: 'ARCA y cobro', icon: FileKey2, section: 'platform' });
     items.push({ to: '/plataforma/reportes', label: 'Reportes de usuarios', icon: LifeBuoy, section: 'platform' });
     items.push({ to: '/plataforma/auditoria', label: 'Auditoría', icon: ShieldCheck, section: 'platform' });
     items.push({ to: '/plataforma/equipo', label: 'Equipo Sentryx', icon: Contact, section: 'platform' });

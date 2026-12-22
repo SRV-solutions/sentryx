@@ -67,6 +67,34 @@ export const listCharges = {
 /** POST /payments/charges/:id/mark-paid — pago en efectivo, en la ventanilla o informado por otro medio. */
 export const markPaid = { params: idParam, body: z.object({ via: z.enum(PAID_VIA).default('CASH'), note: optionalText(300) }) };
 
+/** GET /payments/debtors — deuda por alumno: con deuda, con algo vencido o todos los alumnos. */
+export const listDebtors = {
+  query: z.object({
+    only: z.enum(['DEBT', 'OVERDUE', 'ALL']).default('DEBT'),
+    divisionId: z.coerce.number().int().positive().optional(),
+    q: z.string().trim().max(80).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+  }),
+};
+
+/** GET /payments/students/:id/account — la cuenta de un alumno: lo facturado, lo pagado y lo que debe. */
+export const studentAccount = { params: idParam };
+
+/**
+ * POST /payments/students/:id/mark-paid — registra un pago de uno o varios cobros del alumno.
+ * `amount` es lo que se recibió: si es menos que la suma, se aplica a los más viejos y el resto queda como saldo.
+ */
+export const payStudent = {
+  params: idParam,
+  body: z.object({
+    chargeIds: z.array(z.number().int().positive()).min(1, 'elegí qué cobros pagó').max(60),
+    amount: amount.optional(),
+    via: z.enum(PAID_VIA).default('CASH'),
+    note: optionalText(300),
+  }),
+};
+
 /** POST /payments/charges/:id/cancel — beca, error o baja. */
 export const cancelCharge = { params: idParam, body: z.object({ reason: z.string().trim().min(3).max(300) }) };
 

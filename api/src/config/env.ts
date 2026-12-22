@@ -82,6 +82,17 @@ const schema = z.object({
   BILLING_PRICE_ARS: z.coerce.number().positive().default(660),
   /** Zona horaria de los cortes de ciclo (mes calendario). */
   BILLING_TZ_OFFSET: z.string().regex(/^[+-]\d{2}:\d{2}$/).default('-03:00'),
+
+  /**
+   * Factura electrónica de ARCA. ARCA_SECRET (32 caracteres o más, `openssl rand -hex 32`) cifra en la base las claves
+   * privadas de los certificados: sin él no se pueden cargar. Si se cambia, hay que volver a cargar los certificados.
+   */
+  ARCA_SECRET: z.string().optional(),
+  /** Cifrados TLS para hablar con ARCA, solo si Node rechaza la conexión (ej: DEFAULT@SECLEVEL=1). */
+  ARCA_TLS_CIPHERS: z.string().optional(),
+  /** Solo para pruebas automáticas: reemplazan las direcciones de ARCA. Se ignoran en producción. */
+  ARCA_WSAA_URL_OVERRIDE: z.string().url().optional(),
+  ARCA_WSFE_URL_OVERRIDE: z.string().url().optional(),
 });
 
 const parsed = schema.safeParse(process.env);

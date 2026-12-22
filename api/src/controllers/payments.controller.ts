@@ -44,6 +44,12 @@ export const splitAmount = (total: number, n: number) => {
   return Array.from({ length: n }, (_, i) => (i === n - 1 ? cents - each * (n - 1) : each) / 100);
 };
 
+/** Nombre de las dos mitades de un cobro pagado en parte: "Cuota de marzo (pago parcial)" y "Cuota de marzo (saldo)". */
+export const splitLabel = (concept: string, suffix: 'pago parcial' | 'saldo') => {
+  const base = concept.replace(/ \((saldo|pago parcial)\)$/, '');
+  return `${base.slice(0, 120 - suffix.length - 3).trimEnd()} (${suffix})`;
+};
+
 const query = <T>(sql: string, replacements: Record<string, unknown>) => sequelize.query(sql, { replacements, type: QueryTypes.SELECT }) as Promise<T[]>;
 
 // Búsqueda sin tildes ni mayúsculas, sin depender de la extensión unaccent (como en services/audience.ts).
@@ -248,6 +254,178 @@ export const cancelCharge = asyncHandler(async (req, res) => {
   res.json({ ok: true });
 });
 
+// ======================= Deuda por alumno =======================
+
+/**
+ * Deuda por alumno: lo facturado, lo pagado y lo que debe cada uno. Con `only=ALL` entran también los alumnos del
+ * ciclo que no deben nada (para buscar a cualquiera) y los que ya no cursan pero tienen cobros.
+ */
+// GET /payments/debtors
+export const listDebtors = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const { only, divisionId, q, page, limit } = req.query as unknown as z.infer<typeof V.listDebtors.query>;
+  const today = todayLocal();
+  const where: string[] = [`s."schoolId" = :sid`, `((e.id IS NOT NULL AND s.active) OR t."studentId" IS NOT NULL)`];
+  if (only === 'DEBT') where.push(`COALESCE(t.pending, 0) > 0`);
+  if (only === 'OVERDUE') where.push(`COALESCE(t.overdue, 0) > 0`);
+  if (divisionId) where.push(`e."divisionId" = :divisionId`);
+  if (!session.scope.all) where.push(`e."divisionId" IN (:scopeDivs)`);
+  if (q) where.push(`(${fold(`s."firstName" || ' ' || s."lastName"`)} LIKE :q OR ${fold(`s."lastName" || ' ' || s."firstName"`)} LIKE :q OR s.dni LIKE :qRaw)`);
+  const params = { sid: session.schoolId, today, divisionId, q: `%${foldJs(q ?? '')}%`, qRaw: `${(q ?? '').replace(/\D/g, '') || '-'}%`, ...scopeParams(session) };
+  const from = `FROM "Student" s
+     LEFT JOIN "Enrollment" e ON e."studentId" = s.id AND e."academicYearId" = :yid AND e.status = 'ACTIVE'
+     LEFT JOIN "Division" d ON d.id = e."divisionId"
+     LEFT JOIN (
+       SELECT c."studentId",
+              COALESCE(SUM(c.amount) FILTER (WHERE c.status <> 'CANCELLED'), 0)::float AS billed,
+              COALESCE(SUM(c.amount) FILTER (WHERE c.status = 'PAID'), 0)::float AS paid,
+              COALESCE(SUM(c.amount) FILTER (WHERE c.status = 'IN_REVIEW'), 0)::float AS "inReview",
+              COALESCE(SUM(c.amount) FILTER (WHERE c.status = 'PENDING'), 0)::float AS pending,
+              COALESCE(SUM(c.amount) FILTER (WHERE c.status = 'PENDING' AND c."dueDate" < :today), 0)::float AS overdue,
+              COUNT(*) FILTER (WHERE c.status = 'PENDING')::int AS "pendingCount",
+              MIN(c."dueDate") FILTER (WHERE c.status = 'PENDING') AS "oldestDue"
+         FROM "FeeCharge" c WHERE c."schoolId" = :sid GROUP BY c."studentId"
+     ) t ON t."studentId" = s.id
+     WHERE ${where.join(' AND ')}`;
+  const [totals] = await query<{ count: number; pending: number; overdue: number }>(
+    `SELECT COUNT(*)::int AS count, COALESCE(SUM(t.pending), 0)::float AS pending, COALESCE(SUM(t.overdue), 0)::float AS overdue ${from}`,
+    params
+  );
+  const rows = await query<Record<string, unknown>>(
+    `SELECT s.id AS "studentId", s."firstName", s."lastName", s.active, d.id AS "divisionId", d.name AS division,
+            COALESCE(t.billed, 0) AS billed, COALESCE(t.paid, 0) AS paid, COALESCE(t."inReview", 0) AS "inReview",
+            COALESCE(t.pending, 0) AS pending, COALESCE(t.overdue, 0) AS overdue, COALESCE(t."pendingCount", 0) AS "pendingCount", t."oldestDue",
+            (SELECT u."firstName" || ' ' || u."lastName" FROM "StudentGuardian" g JOIN "User" u ON u.id = g."userId"
+              WHERE g."studentId" = s.id AND g.active ORDER BY g."isPrimary" DESC, g.id LIMIT 1) AS contact
+       ${from}
+      ORDER BY COALESCE(t.overdue, 0) DESC, COALESCE(t.pending, 0) DESC, s."lastName", s."firstName", s.id
+      LIMIT :limit OFFSET :offset`,
+    { ...params, limit, offset: (page - 1) * limit }
+  );
+  res.json({ data: rows, totals, today, pagination: { totalItems: totals.count, currentPage: page, totalPages: Math.max(1, Math.ceil(totals.count / limit)) } });
+});
+
+interface AccountStudent { id: number; firstName: string; lastName: string; active: boolean; divisionId: number | null; division: string | null; level: string | null }
+
+/** El alumno con su curso del ciclo vigente, si la persona lo puede ver (alcance). */
+const studentInScope = async (session: SchoolSession, id: number) => {
+  const [student] = await query<AccountStudent>(
+    `SELECT s.id, s."firstName", s."lastName", s.active, d.id AS "divisionId", d.name AS division, l.name AS level
+       FROM "Student" s
+       LEFT JOIN "Enrollment" e ON e."studentId" = s.id AND e."academicYearId" = :yid AND e.status = 'ACTIVE'
+       LEFT JOIN "Division" d ON d.id = e."divisionId"
+       LEFT JOIN "Level" l ON l.id = d."levelId"
+      WHERE s.id = :id AND s."schoolId" = :sid`,
+    { id, sid: session.schoolId, yid: session.academicYearId ?? 0 }
+  );
+  if (!student) throw notFound('Alumno inexistente.');
+  if (!session.scope.all && !(student.divisionId && session.scope.divisionIds.includes(student.divisionId))) throw forbidden('Ese alumno está fuera de tu alcance.');
+  return student;
+};
+
+/**
+ * La cuenta de un alumno: todos sus cobros, los totales y a quién escribirle. El teléfono de la familia solo viaja
+ * si la persona puede ver datos de contacto (contact_info:read), como en el resto de la plataforma.
+ */
+// GET /payments/students/:id/account
+export const getStudentAccount = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const student = await studentInScope(session, Number(req.params.id));
+  const today = todayLocal();
+  const showPhones = session.can(Entity.CONTACT_INFO, Action.READ);
+  const contacts = await query<{ userId: number; firstName: string; lastName: string; relationship: string; isPrimary: boolean; phone: string | null }>(
+    `SELECT u.id AS "userId", u."firstName", u."lastName", g.relationship, g."isPrimary", ${showPhones ? 'u.phone' : 'NULL AS phone'}
+       FROM "StudentGuardian" g JOIN "User" u ON u.id = g."userId"
+      WHERE g."studentId" = :id AND g.active ORDER BY g."isPrimary" DESC, g.id`,
+    { id: student.id }
+  );
+  const charges = (
+    await FeeCharge.findAll({
+      where: { schoolId: session.schoolId, studentId: student.id },
+      order: [['dueDate', 'ASC'], ['id', 'ASC']],
+      attributes: ['id', 'concept', 'kind', 'amount', 'dueDate', 'status', 'paidAt', 'paidVia', 'note', 'batchId'],
+    })
+  ).map((c) => ({ ...c.get({ plain: true }), amount: Number(c.amount), overdue: c.status === 'PENDING' && c.dueDate < today }));
+  const sum = (rows: typeof charges) => Math.round(rows.reduce((s, c) => s + Math.round(c.amount * 100), 0)) / 100;
+  res.json({
+    student,
+    contacts,
+    phonesHidden: !showPhones,
+    charges,
+    totals: {
+      billed: sum(charges.filter((c) => c.status !== 'CANCELLED')),
+      paid: sum(charges.filter((c) => c.status === 'PAID')),
+      inReview: sum(charges.filter((c) => c.status === 'IN_REVIEW')),
+      pending: sum(charges.filter((c) => c.status === 'PENDING')),
+      overdue: sum(charges.filter((c) => c.overdue)),
+    },
+    today,
+  });
+});
+
+/**
+ * Registra un pago del alumno (efectivo, transferencia vista en el banco u otro medio) sobre uno o varios cobros.
+ * Si se recibió menos que la suma, la plata se aplica a los cobros más viejos: el que queda a medias se parte en
+ * "… (pago parcial)", pagado por lo recibido, y "… (saldo)", pendiente por el resto, con el mismo vencimiento.
+ * Así lo facturado no cambia y todo lo demás (resúmenes, vista de la familia, comprobantes) sigue sumando bien.
+ */
+// POST /payments/students/:id/mark-paid
+export const payStudent = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const { chargeIds, amount, via, note } = req.body as z.infer<typeof V.payStudent.body>;
+  const student = await studentInScope(session, Number(req.params.id));
+  const ids = [...new Set(chargeIds)];
+  const result = await sequelize.transaction(async (transaction) => {
+    const charges = await FeeCharge.findAll({ where: { id: ids, schoolId: session.schoolId, studentId: student.id }, order: [['dueDate', 'ASC'], ['id', 'ASC']], lock: transaction.LOCK.UPDATE, transaction });
+    if (charges.length !== ids.length) throw notFound('Alguno de esos cobros no es de este alumno.');
+    const busy = charges.find((c) => c.status !== 'PENDING');
+    if (busy) throw conflict(busy.status === 'IN_REVIEW' ? `"${busy.concept}" tiene un comprobante en revisión: aprobalo o rechazalo en "Comprobantes".` : busy.status === 'PAID' ? `"${busy.concept}" ya figura pagado.` : `"${busy.concept}" está anulado.`);
+    const cents = (c: FeeCharge) => Math.round(Number(c.amount) * 100);
+    const total = charges.reduce((s, c) => s + cents(c), 0);
+    const received = amount === undefined ? total : Math.round(amount * 100);
+    if (received > total) throw badRequest(`Los cobros elegidos suman ${ars(total / 100)}: no se puede registrar más que eso.`);
+    const now = new Date();
+    let left = received;
+    const paid: number[] = [];
+    let balance: { id: number; concept: string; amount: number } | null = null;
+    for (const c of charges) {
+      if (left <= 0) break;
+      if (left >= cents(c)) {
+        left -= cents(c);
+        await c.update({ status: 'PAID', paidAt: now, paidVia: via, note: note ?? null }, { transaction });
+      } else {
+        const rest = (cents(c) - left) / 100;
+        const saldo = await FeeCharge.create(
+          { schoolId: session.schoolId, studentId: student.id, batchId: c.batchId, concept: splitLabel(c.concept, 'saldo'), kind: c.kind, amount: rest, dueDate: c.dueDate, status: 'PENDING', paidAt: null, paidVia: null, proofId: null, note: null, createdById: session.userId },
+          { transaction }
+        );
+        // La emisión cuenta un cobro más: el saldo sigue siendo parte de ella (y se anula con ella).
+        if (c.batchId) await FeeBatch.increment('charges', { by: 1, where: { id: c.batchId, schoolId: session.schoolId }, transaction });
+        await c.update({ concept: splitLabel(c.concept, 'pago parcial'), amount: left / 100, status: 'PAID', paidAt: now, paidVia: via, note: note ?? null }, { transaction });
+        balance = { id: saldo.id, concept: saldo.concept, amount: rest };
+        left = 0;
+      }
+      paid.push(c.id);
+    }
+    await audit(
+      { schoolId: session.schoolId, userId: session.userId, entity: 'Student', entityId: student.id, action: 'payment', after: { via, note, amount: received / 100, charges: paid, balance } },
+      transaction
+    );
+    return { paid, balance, untouched: charges.length - paid.length, received: received / 100 };
+  });
+  notify({
+    userIds: await guardiansOf([student.id]),
+    title: result.balance ? 'Registramos un pago parcial' : 'Registramos tu pago',
+    message:
+      `${student.firstName} ${student.lastName} · ${ars(result.received)}${via === 'CASH' ? ' en efectivo' : ''}.` +
+      (result.balance ? ` Queda un saldo de ${ars(result.balance.amount)}: "${result.balance.concept}".` : ''),
+    type: 'payment',
+    link: '/pagos',
+    email: 'fallback',
+  });
+  res.json({ ok: true, paid: result.paid.length, amount: result.received, balance: result.balance, untouched: result.untouched });
+});
+
 // ======================= Emisiones =======================
 
 /** Alumnos activos del ciclo actual a los que llega la emisión (dentro del alcance de quien emite). */
@@ -313,7 +491,7 @@ export const createBatch = asyncHandler(async (req, res) => {
   const already = new Set(
     (
       await FeeCharge.findAll({
-        where: { schoolId: session.schoolId, studentId: studentIds, status: { [Op.ne]: 'CANCELLED' }, [Op.or]: parts.map((p) => ({ concept: { [Op.iLike]: p.concept } })) },
+        where: { schoolId: session.schoolId, studentId: studentIds, status: { [Op.ne]: 'CANCELLED' }, [Op.or]: parts.flatMap((p) => [p.concept, splitLabel(p.concept, 'pago parcial'), splitLabel(p.concept, 'saldo')]).map((concept) => ({ concept: { [Op.iLike]: concept } })) },
         attributes: ['studentId'],
         raw: true,
       })

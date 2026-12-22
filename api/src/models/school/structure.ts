@@ -21,6 +21,15 @@ export interface DocumentSettings {
   familiesCanIssue?: boolean;
 }
 
+/** Datos fiscales del colegio: a nombre de quién sale la factura mensual de SRV. Los carga el equipo de Sentryx. */
+export interface SchoolFiscalData {
+  cuit: string;
+  legalName: string;
+  /** Condición frente al IVA: RESPONSABLE_INSCRIPTO | EXENTO | MONOTRIBUTO | CONSUMIDOR_FINAL. */
+  ivaCondition: string;
+  address: string;
+}
+
 export class School extends Model<InferAttributes<School>, InferCreationAttributes<School>> {
   declare id: CreationOptional<number>;
   declare name: string;
@@ -37,6 +46,7 @@ export class School extends Model<InferAttributes<School>, InferCreationAttribut
   declare isDemo: CreationOptional<boolean>;
   /** Constancias: quién firma, en qué ciudad y si las familias pueden emitirlas solas. */
   declare documentSettings: CreationOptional<DocumentSettings | null>;
+  declare fiscalData: CreationOptional<SchoolFiscalData | null>;
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
 }
@@ -55,6 +65,7 @@ School.init(
     active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     isDemo: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     documentSettings: { type: DataTypes.JSONB, allowNull: true },
+    fiscalData: { type: DataTypes.JSONB, allowNull: true },
     createdAt: DataTypes.DATE,
     updatedAt: DataTypes.DATE,
   },

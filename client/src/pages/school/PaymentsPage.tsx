@@ -5,6 +5,7 @@ import { FileText, Receipt, Upload, Wallet } from 'lucide-react';
 import { apiGet, apiSend, uploadFile } from '../../lib/api';
 import { useSchool } from '../../school/SchoolContext';
 import { Card, Empty, ErrorBox, Field, PageHeader, Sheet, Skeleton, fmtDate, useToast } from '../../ui';
+import { MyFiscalInvoices } from '../../school/fiscal';
 import { ChargeBadge, OtherMethodsCard, ProofBadge, TransferCard, money, type ChargeStatus, type PaymentAccount, type ProofView } from '../../school/payments';
 
 interface MyCharge { id: number; studentId: number; concept: string; amount: number; dueDate: string; status: ChargeStatus; paidAt: string | null; overdue: boolean }
@@ -158,7 +159,12 @@ export default function PaymentsPage() {
             </Card>
           ))}
 
-          {d.account ? <TransferCard account={d.account} /> : <div className="alert alert-warn small">El colegio todavía no cargó los datos de su cuenta. Consultá en administración cómo pagar.</div>}
+          {d.account && pending.length > 0 && (
+            <p className="small muted" style={{ margin: 0 }}>
+              Transferí {chosen.length ? 'el total de lo que marcaste' : 'lo que tenés para pagar'} al alias del colegio y después subí el comprobante con "Informar pago": sin el comprobante, el colegio no puede dar la cuota por pagada.
+            </p>
+          )}
+          {d.account ? <TransferCard account={d.account} amount={pending.length ? (chosen.length ? chosen : pending).reduce((s, c) => s + c.amount, 0) : undefined} qr={pending.length > 0} /> : <div className="alert alert-warn small">El colegio todavía no cargó los datos de su cuenta. Consultá en administración cómo pagar.</div>}
           <OtherMethodsCard />
 
           <section className="stack">
@@ -182,6 +188,7 @@ export default function PaymentsPage() {
               </Card>
             ))}
           </section>
+          <MyFiscalInvoices />
         </>
       )}
 

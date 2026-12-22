@@ -632,6 +632,28 @@ const migrations: Array<{
       for (const model of [M.SchoolInvoice]) await (model as unknown as { sync: () => Promise<unknown> }).sync();
     },
   },
+  {
+    // Factura electrónica de ARCA: emisores (SRV y cada colegio), comprobantes con CAE, cuenta bancaria de SRV y
+    // transferencias que informan los colegios por su cuenta mensual.
+    name: "2026-12-21-arca",
+    up: async (qi) => {
+      await addColumnIfMissing(qi, "School", "fiscalData", { type: DataTypes.JSONB, allowNull: true });
+      for (const model of [M.ArcaIssuer, M.FiscalInvoice, M.PlatformSetting, M.SchoolInvoicePayment]) await (model as unknown as { sync: () => Promise<unknown> }).sync();
+      await index(`DO $$ BEGIN
+        IF EXISTS (SELECT 1 FROM pg_type WHERE typname = 'enum_FileAsset_purpose') THEN
+          ALTER TYPE "enum_FileAsset_purpose" ADD VALUE IF NOT EXISTS 'BILLING';
+        END IF; END $$`);
+      // Un solo emisor de la plataforma (schoolId nulo): el índice único de la columna no cubre los nulos.
+      await index(`CREATE UNIQUE INDEX IF NOT EXISTS "arca_issuer_platform" ON "ArcaIssuer" ((1)) WHERE "schoolId" IS NULL`);
+      // Un número de comprobante no se usa dos veces por emisor, tipo, punto de venta y entorno.
+      await index(`CREATE UNIQUE INDEX IF NOT EXISTS "fiscal_invoice_number" ON "FiscalInvoice" ("issuerId", environment, "voucherType", "pointOfSale", number) WHERE number IS NOT NULL`);
+      // Una cuenta mensual tiene un solo comprobante por entorno (si ARCA lo rechaza, se corrige y se reintenta el mismo).
+      await index(`CREATE UNIQUE INDEX IF NOT EXISTS "fiscal_invoice_school_invoice" ON "FiscalInvoice" ("schoolInvoiceId", environment) WHERE "schoolInvoiceId" IS NOT NULL`);
+      await index(`CREATE INDEX IF NOT EXISTS "fiscal_invoice_charges" ON "FiscalInvoice" USING GIN ("chargeIds")`);
+      // Un mismo archivo no respalda dos transferencias.
+      await index(`CREATE UNIQUE INDEX IF NOT EXISTS "school_invoice_payment_file" ON "SchoolInvoicePayment" ("fileId") WHERE "fileId" IS NOT NULL`);
+    },
+  },
 ];
 
 const run = async () => {

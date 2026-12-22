@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Check, Download, FileText, HandCoins, Search, X } from 'lucide-react';
+import { AlertTriangle, Check, Download, FileText, HandCoins, Search, Users, X } from 'lucide-react';
 import { apiGet, apiSend } from '../../lib/api';
 import { downloadText, csvRow } from '../../lib/csv';
 import { useSchool } from '../../school/SchoolContext';
@@ -9,10 +9,12 @@ import { Entity, Action } from '../../school/permissions';
 import { Badge, Card, Chips, Empty, ErrorBox, Field, PageHeader, Sheet, Skeleton, Tabs, fmtDate, useToast } from '../../ui';
 import type { Structure } from '../../school/types';
 import {
-  ChargeBadge, FEE_KIND_LABELS, OtherMethodsCard, PAID_VIA_LABELS, ProofBadge, TransferCard, cuitLabel, money,
+  ChargeBadge, FEE_KIND_LABELS, OtherMethodsCard, PAID_VIA_LABELS, ProofBadge, TransferCard, cuitLabel, invalidatePayments, money,
   type ChargeStatus, type FeeKind, type PaidVia, type PaymentAccount, type ProofView,
 } from '../../school/payments';
 import { openProofFile } from './PaymentsPage';
+import { StudentAccountSheet } from '../../school/StudentAccountSheet';
+import { FiscalInvoicesTab } from '../../school/fiscal';
 
 interface Summary {
   pending: number; pendingAmount: number; overdue: number; overdueAmount: number; inReview: number; inReviewAmount: number;
@@ -29,7 +31,11 @@ interface Batch {
   id: number; concept: string; kind: FeeKind; amount: number; dueDate: string; charges: number; cancelledAt: string | null; createdAt: string; createdBy: string;
   paid: number; pending: number; inReview: number; cancelled: number; paidAmount: number; audienceLabel: string;
 }
-type Tab = 'comprobantes' | 'cuotas' | 'emitir' | 'cuenta';
+interface DebtorRow {
+  studentId: number; firstName: string; lastName: string; active: boolean; divisionId: number | null; division: string | null; contact: string | null;
+  billed: number; paid: number; inReview: number; pending: number; overdue: number; pendingCount: number; oldestDue: string | null;
+}
+type Tab = 'comprobantes' | 'alumnos' | 'cuotas' | 'emitir' | 'facturas' | 'cuenta';
 const KPI = { fontSize: 'clamp(17px, 4.6vw, 26px)', fontWeight: 900, whiteSpace: 'nowrap' } as const;
 
 const useDebounced = <T,>(value: T, ms = 300) => {
@@ -41,7 +47,7 @@ const useDebounced = <T,>(value: T, ms = 300) => {
   return v;
 };
 const parseAmount = (v: string) => Number(v.replace(/\./g, '').replace(',', '.'));
-const invalidateAll = (qc: ReturnType<typeof useQueryClient>) => ['payments-summary', 'payments-proofs', 'payments-charges', 'payments-batches'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+const invalidateAll = invalidatePayments;
 
 // ======================= Comprobantes =======================
 
@@ -163,6 +169,101 @@ const ProofsTab = () => {
   );
 };
 
+// ======================= Deuda por alumno =======================
+
+const DEBTOR_FILTERS: Array<{ value: 'DEBT' | 'OVERDUE' | 'ALL'; label: string }> = [
+  { value: 'DEBT', label: 'Con deuda' },
+  { value: 'OVERDUE', label: 'Con algo vencido' },
+  { value: 'ALL', label: 'Todos los alumnos' },
+];
+
+/** Cuánto debe cada alumno respecto de lo facturado. Al tocar uno se abre su cuenta: pagos, WhatsApp y QR. */
+const DebtorsTab = ({ openStudent }: { openStudent: (id: number) => void }) => {
+  const toast = useToast();
+  const [only, setOnly] = useState<'DEBT' | 'OVERDUE' | 'ALL'>('DEBT');
+  const [divisionId, setDivisionId] = useState('');
+  const [text, setText] = useState('');
+  const [page, setPage] = useState(1);
+  const q = useDebounced(text.trim());
+  useEffect(() => setPage(1), [only, divisionId, q]);
+  const structure = useQuery({ queryKey: ['structure'], queryFn: () => apiGet<Structure>('/school/structure') });
+  const params = (p: number, limit = 50) => new URLSearchParams({ only, page: String(p), limit: String(limit), ...(divisionId ? { divisionId } : {}), ...(q ? { q } : {}) }).toString();
+  const list = useQuery({
+    queryKey: ['payments-debtors', only, divisionId, q, page],
+    queryFn: () => apiGet<{ data: DebtorRow[]; totals: { count: number; pending: number; overdue: number }; pagination: { totalPages: number } }>(`/school/payments/debtors?${params(page)}`),
+    placeholderData: keepPreviousData,
+  });
+  const exportCsv = async () => {
+    const rows: DebtorRow[] = [];
+    for (let p = 1; p <= 50; p++) {
+      const r = await apiGet<{ data: DebtorRow[]; pagination: { totalPages: number } }>(`/school/payments/debtors?${params(p, 200)}`);
+      rows.push(...r.data);
+      if (p >= r.pagination.totalPages) break;
+    }
+    const lines = rows.map((r) => csvRow([`${r.lastName}, ${r.firstName}`, r.division ?? '', r.contact ?? '', r.billed, r.paid, r.inReview, r.pending, r.overdue, r.pendingCount, r.oldestDue ?? '']));
+    downloadText(`deuda-por-alumno-${new Date().toISOString().slice(0, 10)}.csv`, `alumno;curso;contacto;facturado;pagado;en revisión;debe;vencido;cobros pendientes;vence desde\n${lines.join('\n')}`);
+    toast(`${rows.length} alumno${rows.length === 1 ? '' : 's'} exportado${rows.length === 1 ? '' : 's'}`);
+  };
+  const divisions = structure.data?.divisions ?? [];
+  const d = list.data;
+  return (
+    <div className="stack">
+      <Chips value={only} onChange={setOnly} items={DEBTOR_FILTERS} />
+      <div className="row wrap">
+        <label className="input row" style={{ gap: 8, flex: '2 1 220px' }}>
+          <Search size={16} className="muted" />
+          <input style={{ border: 0, outline: 0, background: 'transparent', color: 'inherit', flex: 1, font: 'inherit', minWidth: 0 }} placeholder="Buscar alumno o DNI" value={text} onChange={(e) => setText(e.target.value)} aria-label="Buscar alumno" />
+        </label>
+        <select className="select" style={{ flex: '1 1 160px' }} value={divisionId} onChange={(e) => setDivisionId(e.target.value)} aria-label="Curso">
+          <option value="">Todos los cursos</option>
+          {divisions.map((dv) => <option key={dv.id} value={dv.id}>{dv.name}</option>)}
+        </select>
+        <button className="btn btn-ghost" onClick={() => exportCsv().catch((e: Error) => toast(e.message, true))}><Download size={16} /> Exportar</button>
+      </div>
+      {list.error && <ErrorBox error={list.error} retry={() => list.refetch()} />}
+      {!d && !list.error && <Skeleton count={3} h={60} />}
+      {d && (
+        <>
+          <div className="small muted">
+            {d.totals.count} alumno{d.totals.count === 1 ? '' : 's'} · deben <b style={{ color: 'var(--text)' }}>{money(d.totals.pending)}</b>
+            {d.totals.overdue > 0 && <> · vencido <b style={{ color: 'var(--danger)' }}>{money(d.totals.overdue)}</b></>}
+          </div>
+          {!d.data.length && <Empty icon={<Users size={36} strokeWidth={1.5} />} title={only === 'ALL' ? 'No hay alumnos con ese filtro' : 'Nadie debe con ese filtro'} text={only === 'ALL' ? undefined : 'Para buscar a un alumno que está al día, elegí "Todos los alumnos".'} />}
+          {d.data.length > 0 && (
+            <div className="table-wrap card">
+              <table className="table">
+                <thead><tr><th>Alumno</th><th style={{ textAlign: 'right' }}>Facturado</th><th style={{ textAlign: 'right' }}>Pagado</th><th style={{ textAlign: 'right' }}>Debe</th><th style={{ textAlign: 'right' }}>Vencido</th><th /></tr></thead>
+                <tbody>
+                  {d.data.map((r) => (
+                    <tr key={r.studentId} style={{ cursor: 'pointer' }} onClick={() => openStudent(r.studentId)}>
+                      <td>
+                        <b>{r.lastName}, {r.firstName}</b>
+                        <div className="xs muted">{r.division ?? 'Sin curso'}{r.contact ? ` · ${r.contact}` : ''}</div>
+                      </td>
+                      <td style={{ textAlign: 'right' }} className="small">{money(r.billed)}</td>
+                      <td style={{ textAlign: 'right', color: r.paid ? 'var(--ok)' : undefined }} className="small">{money(r.paid)}{r.inReview > 0 && <div className="xs muted">{money(r.inReview)} en revisión</div>}</td>
+                      <td style={{ textAlign: 'right', fontWeight: 700 }}>{money(r.pending)}{r.pendingCount > 0 && <div className="xs muted" style={{ fontWeight: 400 }}>{r.pendingCount} cobro{r.pendingCount === 1 ? '' : 's'}</div>}</td>
+                      <td style={{ textAlign: 'right', color: r.overdue ? 'var(--danger)' : undefined }}>{money(r.overdue)}{r.overdue > 0 && r.oldestDue && <div className="xs muted">desde {fmtDate(r.oldestDue, { day: 'numeric', month: 'short' })}</div>}</td>
+                      <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}><button className="btn btn-sm btn-ghost" onClick={(e) => (e.stopPropagation(), openStudent(r.studentId))}>Ver cuenta</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {d.pagination.totalPages > 1 && (
+            <div className="row" style={{ justifyContent: 'center' }}>
+              <button className="btn btn-sm btn-ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}>Anterior</button>
+              <span className="small muted">Página {page} de {d.pagination.totalPages}</span>
+              <button className="btn btn-sm btn-ghost" disabled={page >= d.pagination.totalPages} onClick={() => setPage(page + 1)}>Siguiente</button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
+
 // ======================= Cuotas =======================
 
 const ChargeActionSheet = ({ charge, mode, onClose }: { charge: ChargeRow; mode: 'paid' | 'cancel'; onClose: () => void }) => {
@@ -204,7 +305,7 @@ const CHARGE_FILTERS: Array<{ value: string; label: string }> = [
   { value: 'ALL', label: 'Todas' },
 ];
 
-const ChargesTab = ({ batchId, clearBatch, canUpdate, byKind, year }: { batchId: number | null; clearBatch: () => void; canUpdate: boolean; byKind: KindTotals[]; year?: number }) => {
+const ChargesTab = ({ batchId, clearBatch, canUpdate, byKind, year, openStudent }: { batchId: number | null; clearBatch: () => void; canUpdate: boolean; byKind: KindTotals[]; year?: number; openStudent: (id: number) => void }) => {
   const toast = useToast();
   const [status, setStatus] = useState('OPEN');
   const [divisionId, setDivisionId] = useState('');
@@ -284,7 +385,7 @@ const ChargesTab = ({ batchId, clearBatch, canUpdate, byKind, year }: { batchId:
                   {d.data.map((r) => (
                     <tr key={r.id}>
                       <td>
-                        <b>{r.lastName}, {r.firstName}</b>
+                        <button type="button" className="btn btn-sm btn-ghost" style={{ padding: 0, fontWeight: 800 }} onClick={() => openStudent(r.studentId)} title="Ver la cuenta del alumno">{r.lastName}, {r.firstName}</button>
                         <div className="xs muted">{r.division ?? 'Sin curso'}{r.family ? ` · ${r.family}` : ''}</div>
                       </td>
                       <td className="small">{r.concept}<div className="xs muted">{FEE_KIND_LABELS[r.kind]}</div></td>
@@ -592,7 +693,16 @@ export default function CollectionsPage() {
   const [params, setParams] = useSearchParams();
   const tab = (params.get('tab') as Tab | null) ?? 'comprobantes';
   const batchId = Number(params.get('emision')) || null;
+  const studentId = Number(params.get('alumno')) || null;
   const setTab = (t: Tab, extra: Record<string, string> = {}) => setParams({ tab: t, ...extra }, { replace: true });
+  /** La cuenta de un alumno se abre encima de la pestaña en la que se esté (y queda en la dirección, para compartirla o volver). */
+  const openStudent = (id: number | null) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (id) next.set('alumno', String(id));
+      else next.delete('alumno');
+      return next;
+    }, { replace: true });
   const summary = useQuery({ queryKey: ['payments-summary'], queryFn: () => apiGet<Summary>('/school/payments/summary'), enabled: can(Entity.PAYMENTS, Action.READ) });
   if (!loading && !can(Entity.PAYMENTS, Action.READ)) return <Navigate to="/inicio" replace />;
   const s = summary.data;
@@ -600,7 +710,7 @@ export default function CollectionsPage() {
 
   return (
     <div className="stack-lg">
-      <PageHeader title="Cobrar a estudiantes" subtitle="Cuotas, matrícula, salidas, campamentos y otros cobros, por transferencia a la cuenta del colegio" />
+      <PageHeader title="Cobrar a estudiantes" subtitle="Cuotas, matrícula, salidas, campamentos y otros cobros: qué debe cada alumno, pagos y comprobantes" />
       {s && !s.hasAccount && (
         <div className="alert alert-warn small row-between wrap">
           <span>Todavía no están los datos de la cuenta del colegio: sin eso las familias no ven "Pagos".</span>
@@ -620,15 +730,20 @@ export default function CollectionsPage() {
         onChange={(t) => setTab(t)}
         items={[
           { value: 'comprobantes', label: <>Comprobantes{s?.pendingProofs ? <span className="count" style={{ marginLeft: 6 }}>{s.pendingProofs}</span> : null}</> },
+          { value: 'alumnos', label: 'Deuda por alumno' },
           { value: 'cuotas', label: 'Cuotas y cobros' },
           { value: 'emitir', label: 'Emitir cobros' },
+          { value: 'facturas', label: 'Facturas' },
           { value: 'cuenta', label: 'Cuenta del colegio' },
         ]}
       />
       {tab === 'comprobantes' && <ProofsTab />}
-      {tab === 'cuotas' && <ChargesTab batchId={batchId} clearBatch={() => setTab('cuotas')} canUpdate={can(Entity.PAYMENTS, Action.UPDATE)} byKind={s?.byKind ?? []} year={s?.year} />}
+      {tab === 'alumnos' && <DebtorsTab openStudent={openStudent} />}
+      {tab === 'cuotas' && <ChargesTab batchId={batchId} clearBatch={() => setTab('cuotas')} canUpdate={can(Entity.PAYMENTS, Action.UPDATE)} byKind={s?.byKind ?? []} year={s?.year} openStudent={openStudent} />}
       {tab === 'emitir' && <BatchesTab canCreate={can(Entity.PAYMENTS, Action.CREATE)} showCharges={(id) => setTab('cuotas', { emision: String(id) })} />}
+      {tab === 'facturas' && <FiscalInvoicesTab canIssue={can(Entity.PAYMENTS, Action.UPDATE)} />}
       {tab === 'cuenta' && <AccountTab canManage={canManage} />}
+      {studentId && <StudentAccountSheet key={studentId} studentId={studentId} canUpdate={can(Entity.PAYMENTS, Action.UPDATE)} canCreate={can(Entity.PAYMENTS, Action.CREATE)} onClose={() => openStudent(null)} />}
     </div>
   );
 }

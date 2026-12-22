@@ -2,6 +2,8 @@ import { Router } from 'express';
 import * as PlatformController from '../controllers/platform.controller';
 import * as PlatformValidator from '../validators/platform.validator';
 import * as InvoicesController from '../controllers/invoices.controller';
+import * as ArcaController from '../controllers/arca.controller';
+import * as FiscalValidator from '../validators/fiscal.validator';
 import * as SupportController from '../controllers/support.controller';
 import * as SupportValidator from '../validators/support.validator';
 import * as AuditController from '../controllers/audit.controller';
@@ -36,6 +38,18 @@ router.post('/invoices/:id/pay', authorize(Entity.SCHOOLS, Action.UPDATE), valid
 router.post('/invoices/:id/cancel', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.cancelInvoice), InvoicesController.cancelInvoice);
 router.post('/invoices/:id/reopen', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.invoiceAction), InvoicesController.reopenInvoice);
 router.post('/invoices/:id/recalculate', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.invoiceAction), InvoicesController.recalculateInvoiceHandler);
+// Factura electrónica de ARCA: emisores (SRV y cada colegio), datos fiscales de los colegios y cuenta bancaria de SRV
+router.get('/arca', authorize(Entity.PLATFORM_BILLING, Action.READ), ArcaController.getArca);
+router.put('/arca/account', authorize(Entity.SCHOOLS, Action.UPDATE), validate(FiscalValidator.putSrvAccount), ArcaController.putSrvAccount);
+router.put('/arca/issuers/:scope', authorize(Entity.SCHOOLS, Action.UPDATE), validate(FiscalValidator.putIssuer), ArcaController.putIssuer);
+router.post('/arca/issuers/:scope/test', authorize(Entity.SCHOOLS, Action.UPDATE), validate(FiscalValidator.testIssuer), ArcaController.testIssuer);
+router.put('/schools/:id/fiscal-data', authorize(Entity.SCHOOLS, Action.UPDATE), validate(FiscalValidator.putSchoolFiscalData), ArcaController.putSchoolFiscalData);
+router.post('/invoices/:id/fiscal', authorize(Entity.SCHOOLS, Action.UPDATE), validate(FiscalValidator.byId), ArcaController.issueInvoiceFiscal);
+router.get('/fiscal-invoices/:id', authorize(Entity.PLATFORM_BILLING, Action.READ), validate(FiscalValidator.byId), ArcaController.getFiscalInvoice);
+// Transferencias que informan los colegios por su cuenta mensual
+router.get('/invoice-payments/:id/file', authorize(Entity.PLATFORM_BILLING, Action.READ), validate(FiscalValidator.byId), ArcaController.getTransferFile);
+router.post('/invoice-payments/:id/approve', authorize(Entity.SCHOOLS, Action.UPDATE), validate(FiscalValidator.approveTransfer), ArcaController.approveTransfer);
+router.post('/invoice-payments/:id/reject', authorize(Entity.SCHOOLS, Action.UPDATE), validate(FiscalValidator.rejectTransfer), ArcaController.rejectTransfer);
 router.get('/superadmins', authorize(Entity.SCHOOLS, Action.CREATE), PlatformController.listSuperadmins);
 router.post('/superadmins', authorize(Entity.SCHOOLS, Action.CREATE), validate(PlatformValidator.createSuperadmin), PlatformController.createSuperadmin);
 router.get('/billing', authorize(Entity.PLATFORM_BILLING, Action.READ), validate(PlatformValidator.getPlatformBilling), PlatformController.getPlatformBilling);

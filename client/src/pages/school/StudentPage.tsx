@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Printer, MessageCircle, Phone, Mail, UserPlus, Unlink, ChevronRight, KeySquare, FileBadge } from 'lucide-react';
+import { ArrowLeft, Printer, MessageCircle, Phone, Mail, UserPlus, Unlink, ChevronRight, KeySquare, FileBadge, HandCoins } from 'lucide-react';
 import { apiGet, apiSend } from '../../lib/api';
 import { PersonSheet, ResetPasswordButton } from '../../school/PersonProfile';
 import { CredentialsSheet, type Credential } from '../../school/CredentialsSheet';
@@ -300,6 +300,10 @@ export default function StudentPage() {
           {/* Constancia de alumno regular: la familia, el propio estudiante o quien administra alumnos (si está inscripto este ciclo). */}
           {division && s.active !== false && (isGuardian || manage) && (
             <button className="btn btn-sm btn-ghost no-print" onClick={() => setCertificate(true)} title="Constancia de alumno regular"><FileBadge size={16} /> <span className="hide-mobile">Constancia</span></button>
+          )}
+          {/* Quien cobra salta de la ficha a la cuenta del alumno: lo que debe, sus pagos y el aviso por WhatsApp. */}
+          {!isSelf && !isGuardian && can(Entity.PAYMENTS, Action.READ) && (
+            <Link to={`/cobros?tab=alumnos&alumno=${id}`} className="btn btn-sm btn-ghost no-print" title="Lo que debe y sus pagos"><HandCoins size={16} /> <span className="hide-mobile">Cuenta</span></Link>
           )}
           <Link to={isSelf ? '/comunicados/nuevo' : `/comunicados/nuevo?alumno=${id}`} className="btn btn-sm btn-ghost no-print"><MessageCircle size={16} /> <span className="hide-mobile">Escribir</span></Link>
         </div>

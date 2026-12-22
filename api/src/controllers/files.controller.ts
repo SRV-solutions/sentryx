@@ -5,7 +5,7 @@ import { FileAsset, User, Division, Subject, sequelize } from '../models';
 import { asyncHandler, notFound, forbidden, pagination } from '../lib/http';
 import { SchoolSession, canSeeDivision } from '../services/schoolSession';
 import { createUpload, confirmUpload, signFiles, deleteFile, quotaBytes, usedBytes, userUsedBytes, GB } from '../services/files';
-import { PayrollReceipt, PaymentProof } from '../models';
+import { PayrollReceipt, PaymentProof, SchoolInvoicePayment } from '../models';
 import { DEFAULT_PLAN, planDefinition } from '../constants/plans';
 import { effectivePlans } from '../services/plans';
 import { audit } from '../services/audit';
@@ -51,6 +51,9 @@ export const createUploadUrl = asyncHandler(async (req, res) => {
     } else if (b.purpose === 'PAYMENT' && !session.isGuardian) {
       // Los comprobantes de transferencia los suben las familias.
       throw forbidden('Solo las familias suben comprobantes de pago.');
+    } else if (b.purpose === 'BILLING' && !session.can(Entity.BILLING, Action.READ)) {
+      // El comprobante de la transferencia del colegio a Sentryx lo sube quien ve la facturación.
+      throw forbidden();
     }
     const userLimitBytes = planDefinition(session.plan).storageGb * GB;
     res.json(await createUpload({ ...b, schoolId: session.schoolId, uploaderId: session.userId, userLimitBytes }));
@@ -73,7 +76,7 @@ export const listFiles = asyncHandler(async (req, res) => {
     if (scope === 'school' && !admin) throw forbidden();
     // Los recibos de sueldo no se listan acá: se ven solo en "Recibos" (la persona y administración).
     // Comprobantes de pago tampoco: se ven en Cobros (la familia que lo subió y quien cobra).
-    const where: Record<string | symbol, unknown> = { schoolId: session.schoolId, status: 'READY', purpose: { [Op.notIn]: ['PAYROLL', 'PAYMENT'] } };
+    const where: Record<string | symbol, unknown> = { schoolId: session.schoolId, status: 'READY', purpose: { [Op.notIn]: ['PAYROLL', 'PAYMENT', 'BILLING'] } };
     if (scope === 'mine') where.uploaderId = session.userId;
     else if (uploaderId) where.uploaderId = uploaderId;
     if (divisionId) where.divisionId = divisionId;
@@ -110,7 +113,7 @@ export const getStorageUsage = asyncHandler(async (req, res) => {
       sequelize.query(
         `SELECT f."uploaderId", u."firstName", u."lastName", COUNT(*)::int AS files, SUM(f.size)::bigint AS bytes
            FROM "FileAsset" f JOIN "User" u ON u.id = f."uploaderId"
-          WHERE f."schoolId" = :sid AND f.purpose NOT IN ('PAYROLL', 'PAYMENT') GROUP BY f."uploaderId", u."firstName", u."lastName" ORDER BY bytes DESC LIMIT 50`,
+          WHERE f."schoolId" = :sid AND f.purpose NOT IN ('PAYROLL', 'PAYMENT', 'BILLING') GROUP BY f."uploaderId", u."firstName", u."lastName" ORDER BY bytes DESC LIMIT 50`,
         { replacements: { sid: session.schoolId }, type: QueryTypes.SELECT }
       ) as Promise<Array<{ uploaderId: number; firstName: string; lastName: string; files: number; bytes: string }>>,
       sequelize.query(
@@ -146,6 +149,11 @@ export const getDownloadUrl = asyncHandler(async (req, res) => {
       if (asset.uploaderId !== session.userId && !session.can(Entity.PAYMENTS, Action.READ)) throw forbidden();
       return res.json((await signFiles([asset.id])).get(asset.id));
     }
+    // Comprobante de la transferencia a Sentryx: quien lo subió y quien ve la facturación del colegio.
+    if (asset.purpose === 'BILLING') {
+      if (asset.uploaderId !== session.userId && !session.can(Entity.BILLING, Action.READ)) throw forbidden();
+      return res.json((await signFiles([asset.id])).get(asset.id));
+    }
     const allowed =
       asset.uploaderId === session.userId ||
       session.can(Entity.USERS, Action.UPDATE) ||
@@ -161,6 +169,9 @@ export const deleteFileById = asyncHandler(async (req, res) => {
     if (!asset) throw notFound();
     // Un comprobante ya informado no se borra: queda como respaldo del pago (aprobado o rechazado).
     if (asset.purpose === 'PAYMENT' && (await PaymentProof.count({ where: { schoolId: session.schoolId, fileId: asset.id } }))) {
+      throw forbidden('Ese comprobante ya se informó: queda guardado como respaldo del pago.');
+    }
+    if (asset.purpose === 'BILLING' && (await SchoolInvoicePayment.count({ where: { schoolId: session.schoolId, fileId: asset.id } }))) {
       throw forbidden('Ese comprobante ya se informó: queda guardado como respaldo del pago.');
     }
     if (asset.purpose === 'PAYROLL') {
