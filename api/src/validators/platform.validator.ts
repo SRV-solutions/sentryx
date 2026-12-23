@@ -26,7 +26,7 @@ export const schoolBody = z.object({
 export const registerSchool = { body: schoolBody };
 
 /** PATCH /schools/:id */
-export const updateSchool = { params: idParam, body: z.object({ name: z.string().trim().min(3).max(160).optional(), active: z.boolean().optional() }) };
+export const updateSchool = { params: idParam, body: z.object({ name: z.string().trim().min(3).max(160).optional(), active: z.boolean().optional(), outboundPaused: z.boolean().optional() }) };
 
 /** GET /schools/:id/deletion — lo que se borraría. */
 export const deletionSummary = { params: idParam };

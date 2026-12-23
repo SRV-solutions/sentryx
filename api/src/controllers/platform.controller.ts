@@ -28,6 +28,7 @@ import { grantPlatformRole } from '../services/rbac';
 import { User } from '../models';
 import { invalidateAccountCache } from '../middlewares/authenticate';
 import { sendMail } from '../config/mailer';
+import { isOutboundPaused } from '../services/outbound';
 import { brandEmail } from '../lib/emailTemplate';
 
 
@@ -35,7 +36,7 @@ import { brandEmail } from '../lib/emailTemplate';
 // GET /schools
 export const listSchools = asyncHandler(async (_req, res) => {
     const rows = (await sequelize.query(
-      `SELECT s.id, s.name, s.slug, s.cue, s.active, s."isDemo", s."createdAt",
+      `SELECT s.id, s.name, s.slug, s.cue, s.active, s."isDemo", s."outboundPaused", s."createdAt",
               (SELECT json_agg(l.name ORDER BY l.id) FROM "Level" l WHERE l."schoolId" = s.id) AS levels,
               (SELECT COUNT(*)::int FROM "AccessPeriod" p WHERE p."schoolId" = s.id AND p."endedAt" IS NULL) AS "activeUsers",
               (SELECT COALESCE(SUM(CASE COALESCE(pa.plan, :defaultPlan) ${PLAN_CATALOG.map((p) => `WHEN '${p.code}' THEN ${p.price}`).join(' ')} END), 0)::int
@@ -71,20 +72,20 @@ export const listSchools = asyncHandler(async (_req, res) => {
 export const registerSchool = asyncHandler(async (req, res) => {
     const input = req.body as z.infer<typeof schoolBody>;
     if (await School.count({ where: { slug: input.slug } })) throw conflict(`Ya existe un colegio con el identificador "${input.slug}".`);
-    const school = await createSchool({ name: input.name, slug: input.slug, cue: input.cue ?? null, levels: input.levels, year: input.year });
+    const school = await createSchool({ name: input.name, slug: input.slug, cue: input.cue ?? null, levels: input.levels, year: input.year, outboundPaused: true });
     const { user, tempPassword } = await sequelize.transaction(async (transaction) => {
       const r = await findOrCreatePerson(input.admin, transaction);
       await UserRole.create({ userId: r.user.id, schoolId: school.id, role: RoleCode.REPRESENTANTE_LEGAL, levelId: null, title: null }, { transaction });
       return r;
     });
-    if (tempPassword) sendWelcome(user, tempPassword, school.name);
+    // Nace con los envíos pausados: el acceso se entrega a mano o con "Dar acceso" cuando se activen.
     invalidateSchoolSession(user.id);
     await reconcileAccess(school.id);
     await audit({ schoolId: school.id, userId: req.user!.id, entity: 'School', entityId: school.id, action: 'create', after: { name: school.name, slug: school.slug } });
     res.status(201).json({
       school: await publicSchool(school),
       loginUrl: `${env.FRONTEND_URL}/c/${school.slug}`,
-      legalRep: { name: `${user.firstName} ${user.lastName}`, login: user.dni ?? user.email, tempPassword, email: isTechEmail(user.email) ? null : user.email },
+      legalRep: { name: `${user.firstName} ${user.lastName}`, login: user.dni ?? user.email, tempPassword, email: null },
     });
   });
 
@@ -93,7 +94,7 @@ export const registerSchool = asyncHandler(async (req, res) => {
 export const updateSchool = asyncHandler(async (req, res) => {
     const school = await School.findByPk(Number(req.params.id));
     if (!school) throw notFound();
-    const before = { name: school.name, active: school.active };
+    const before = { name: school.name, active: school.active, outboundPaused: school.outboundPaused };
     await school.update(req.body);
     await audit({ schoolId: school.id, userId: req.user!.id, entity: 'School', entityId: school.id, action: 'update', before, after: req.body });
     invalidateSchoolSession();
@@ -201,6 +202,7 @@ export const resetDemoPassword = asyncHandler(async (req, res) => {
 export const grantLegalRepAccess = asyncHandler(async (req, res) => {
   const school = await School.findByPk(Number(req.params.id));
   if (!school) throw notFound();
+  const paused = await isOutboundPaused(school.id);
   const input = req.body as { firstName: string; lastName: string; email: string };
   if (isUndeliverableEmail(input.email)) throw badRequest('Cargá el email real de la persona: a esa dirección no le llega correo.');
 
@@ -265,9 +267,9 @@ export const grantLegalRepAccess = asyncHandler(async (req, res) => {
   res.json({
     mode,
     name,
-    emailed: env.mailEnabled,
+    emailed: env.mailEnabled && !paused,
     loginUrl: `${env.FRONTEND_URL}/c/${school.slug}`,
-    credentials: password ? [{ name, login: user.dni ?? user.email, tempPassword: password, email: user.email }] : [],
+    credentials: password ? [{ name, login: user.dni ?? user.email, tempPassword: password, email: paused ? null : user.email }] : [],
   });
 });
 

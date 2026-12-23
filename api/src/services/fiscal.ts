@@ -132,11 +132,11 @@ const afterAuthorized = async (inv: FiscalInvoice) => {
   if (inv.kind === 'PLATFORM' && inv.schoolInvoiceId) {
     const account = await SchoolInvoice.findByPk(inv.schoolInvoiceId, { attributes: ['id', 'cycle'] });
     await SchoolInvoice.update({ fiscalNumber: label }, { where: { id: inv.schoolInvoiceId } });
-    notify({ userIds: await schoolPayers(inv.schoolId), title: `Factura de Sentryx${account ? ` de ${monthName(account.cycle)}` : ''}`, message: `Ya está disponible la factura ${label} por ${money(inv.amount)}. La podés ver e imprimir en Facturación.`, type: 'payment', link: '/facturacion', email: 'fallback' });
+    notify({ schoolId: inv.schoolId, userIds: await schoolPayers(inv.schoolId), title: `Factura de Sentryx${account ? ` de ${monthName(account.cycle)}` : ''}`, message: `Ya está disponible la factura ${label} por ${money(inv.amount)}. La podés ver e imprimir en Facturación.`, type: 'payment', link: '/facturacion', email: 'fallback' });
   }
   if (inv.kind === 'FAMILY' && inv.studentId) {
     const guardians = (await StudentGuardian.findAll({ where: { studentId: inv.studentId, receivesCommunications: true }, attributes: ['userId'], raw: true })).map((g) => g.userId as number);
-    notify({ userIds: [...new Set(guardians)], title: 'Ya está tu factura', message: `Factura ${label} por ${money(inv.amount)}. La encontrás en Pagos.`, type: 'payment', link: '/pagos', email: 'fallback' });
+    notify({ schoolId: inv.schoolId, userIds: [...new Set(guardians)], title: 'Ya está tu factura', message: `Factura ${label} por ${money(inv.amount)}. La encontrás en Pagos.`, type: 'payment', link: '/pagos', email: 'fallback' });
   }
 };
 

@@ -122,7 +122,7 @@ export const ensureInvoice = async (schoolId: number) => {
     const fiscalBlocker = platformBlocker(await platformIssuer(), await School.findByPk(schoolId, { attributes: ['isDemo', 'fiscalData'] }));
     if (!fiscalBlocker) issueSchoolInvoiceFiscal(invoice.id, null).catch((err) => console.error('[arca] cuenta', invoice.id, (err as Error).message));
     notify({
-      userIds: await schoolPayers(schoolId),
+      schoolId, userIds: await schoolPayers(schoolId),
       title: `Cuenta de Sentryx de ${monthName(cycle)}`,
       message: `Total a pagar: ${money(invoice.amount)}. Vence el ${shortDate(invoice.dueDate)}. En Facturación están el detalle y los datos para transferir.`,
       type: 'payment',
@@ -158,7 +158,7 @@ export const sendInvoiceReminders = async () => {
     if (!overdue) {
       const left = daysBetween(today, inv.dueDate);
       notify({
-        userIds: payers,
+        schoolId: inv.schoolId, userIds: payers,
         title: `La cuenta de Sentryx de ${monthName(inv.cycle)} vence ${left === 0 ? 'hoy' : left === 1 ? 'mañana' : `el ${shortDate(inv.dueDate)}`}`,
         message: `Total a pagar: ${money(inv.amount)}. Después del vencimiento suma un interés del ${inv.lateRateMonthly}% mensual, proporcional a los días de atraso.`,
         type: 'payment',
@@ -169,7 +169,7 @@ export const sendInvoiceReminders = async () => {
     }
     const { daysLate, interest } = lateInterest(inv.amount, inv.lateRateMonthly, inv.dueDate, today);
     notify({
-      userIds: payers,
+      schoolId: inv.schoolId, userIds: payers,
       title: `La cuenta de Sentryx de ${monthName(inv.cycle)} está vencida`,
       message: `Venció el ${shortDate(inv.dueDate)}. Suma un interés del ${inv.lateRateMonthly}% mensual, proporcional a los días de atraso: a hoy son ${money(inv.amount + interest)}.`,
       type: 'payment',
@@ -250,7 +250,7 @@ export const payInvoice = async (inv: SchoolInvoice, input: { paidAt?: string; i
     closedById: userId,
   });
   notify({
-    userIds: await schoolPayers(inv.schoolId),
+    schoolId: inv.schoolId, userIds: await schoolPayers(inv.schoolId),
     title: `Pago registrado: cuenta de Sentryx de ${monthName(inv.cycle)}`,
     message: `Registramos el pago de ${money(inv.paidAmount ?? inv.amount)}. Gracias.`,
     type: 'payment',

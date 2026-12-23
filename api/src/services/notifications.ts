@@ -14,6 +14,8 @@ export interface NotifyInput {
   link?: string;
   /** 'fallback': email solo a quien no tiene push. 'always': a todos. 'never'. */
   email?: 'fallback' | 'always' | 'never';
+  /** Colegio que avisa. Hace falta en las tareas automáticas; dentro de un pedido se toma el colegio activo. */
+  schoolId?: number;
 }
 
 /**
@@ -46,7 +48,7 @@ export const notify = (input: NotifyInput) => {
         read: false,
       });
 
-      await sendPush(userIds, { title: input.title, body: input.message, url: input.link, tag: input.type });
+      await sendPush(userIds, { title: input.title, body: input.message, url: input.link, tag: input.type }, input.schoolId);
 
       const mode = input.email ?? 'fallback';
       if (mode === 'never') return;
@@ -68,7 +70,8 @@ export const notify = (input: NotifyInput) => {
               paragraphs: [`Hola ${u.firstName},`, input.message],
               cta: { label: 'Ver en Sentryx', url: `${env.FRONTEND_URL}${input.link ?? ''}` },
             }),
-          }))
+          })),
+        input.schoolId
       );
     } catch (err) {
       console.error('[notify]', err);

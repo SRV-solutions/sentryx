@@ -42,6 +42,8 @@ export const getSession = asyncHandler(async (req, res) => {
     const levels = await Level.findAll({ where: { schoolId: session.schoolId, id: session.levelIds }, attributes: ['id', 'name', 'type'], order: [['id', 'ASC']] });
     res.json({
       school: { id: school!.id, name: school!.name, slug: school!.slug, logoUrl: await resolveLogo(school!) },
+      /** Envíos pausados: no sale ningún mail ni push hacia la gente del colegio. */
+      outboundPaused: school!.outboundPaused,
       levels,
       activeLevelId: session.activeLevelId,
       academicYearId: session.academicYearId,

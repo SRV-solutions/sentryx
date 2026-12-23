@@ -12,6 +12,7 @@ import { roleLabel, isKnownSchoolRole } from '../services/roleRegistry';
 import { loadPerson, assertCanManagePerson, visibilityOf } from '../services/access';
 import { resetToTemporaryPassword, isTechEmail } from '../services/accounts';
 import { audit } from '../services/audit';
+import { isOutboundPaused } from '../services/outbound';
 import { reconcileAccess, touchAccess } from '../services/billing';
 import { Entity, Action } from '../constants/permissions';
 import { dirQuery } from '../validators/people.validator';
@@ -261,7 +262,7 @@ export const resetPassword = asyncHandler(async (req, res) => {
     const school = await School.findByPk(session.schoolId, { attributes: ['name'] });
     const r = await resetToTemporaryPassword(person.user, school?.name ?? 'Tu institución');
     await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'User', entityId: person.user.id, action: 'reset-password' });
-    res.json({ name: `${person.user.firstName} ${person.user.lastName}`, login: r.login, tempPassword: r.tempPassword, emailed: r.emailed });
+    res.json({ name: `${person.user.firstName} ${person.user.lastName}`, login: r.login, tempPassword: r.tempPassword, emailed: r.emailed && !(await isOutboundPaused(session.schoolId)) });
   });
 
 /**

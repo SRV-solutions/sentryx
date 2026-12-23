@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import { env } from './env';
 import { isUndeliverableEmail } from '../lib/emails';
+import { allowedMails, outboundSchool } from '../services/outbound';
 
 export const transporter = nodemailer.createTransport({
   ...(env.SMTP_HOST ? { host: env.SMTP_HOST, port: env.SMTP_PORT, secure: env.SMTP_PORT === 465 } : { service: 'gmail' }),
@@ -39,11 +40,18 @@ const pump = () => {
  * Encola emails y responde al instante: la request HTTP no espera a SMTP.
  * Para volúmenes grandes (comunicados a cientos de familias) se recomienda Amazon SES.
  */
-export const sendMail = (mails: Mail | Mail[]) => {
+export const sendMail = (mails: Mail | Mail[], schoolId?: number | null) => {
   if (!env.mailEnabled) return;
   // Las cuentas de demostración (@example.com y similares) no reciben correo: rebotaría y daña la reputación del remitente.
-  queue.push(...(Array.isArray(mails) ? mails : [mails]).filter((mail) => !isUndeliverableEmail(mail.to)));
-  pump();
+  const deliverable = (Array.isArray(mails) ? mails : [mails]).filter((mail) => !isUndeliverableEmail(mail.to));
+  if (!deliverable.length) return;
+  // Colegios con los envíos pausados. Si la consulta falla no se envía: es peor escribirle a quien no corresponde.
+  allowedMails(deliverable, outboundSchool(schoolId))
+    .then((allowed) => {
+      queue.push(...allowed);
+      pump();
+    })
+    .catch((err) => console.error('[mail] no se pudo verificar si el colegio tiene los envíos pausados; no se envió:', err.message));
 };
 
 /** Envío inmediato (para flujos donde el usuario espera el mail, ej: reseteo de contraseña). */

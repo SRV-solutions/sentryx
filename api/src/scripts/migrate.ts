@@ -654,6 +654,13 @@ const migrations: Array<{
       await index(`CREATE UNIQUE INDEX IF NOT EXISTS "school_invoice_payment_file" ON "SchoolInvoicePayment" ("fileId") WHERE "fileId" IS NOT NULL`);
     },
   },
+  {
+    // Envíos pausados por colegio (carga inicial sin avisarle a nadie). Los colegios que ya existen siguen enviando.
+    name: "2026-12-23-outbound-paused",
+    up: async (qi) => {
+      await addColumnIfMissing(qi, "School", "outboundPaused", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false });
+    },
+  },
 ];
 
 const run = async () => {

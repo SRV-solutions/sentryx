@@ -379,7 +379,7 @@ export const LegalRepAccessSheet = ({ school, onClose, onDone }: { school: { id:
       refresh(qc);
       toast(
         !r.emailed
-          ? `Acceso listo para ${r.name}. El envío de mails no está configurado: entregale los datos en mano.`
+          ? `Acceso listo para ${r.name}. No se le envió ningún mail (envíos pausados o sin configurar): entregale los datos en mano.`
           : r.mode === 'existing'
             ? `${r.name} ya tenía cuenta en Sentryx: le avisamos por mail que ahora tiene acceso a este colegio.`
             : r.mode === 'resent'

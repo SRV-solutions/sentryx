@@ -1,6 +1,7 @@
 import { Download, Printer, Copy, LogIn } from 'lucide-react';
 import { downloadText, csvRow } from '../lib/csv';
 import { Sheet, useToast } from '../ui';
+import { useSchool } from './SchoolContext';
 
 export type Credential = { name: string; login: string; tempPassword: string; email: string | null; student?: string };
 
@@ -14,8 +15,11 @@ const openLogin = (c: Credential) => {
 };
 
 /** Muestra UNA vez las contraseñas temporales generadas (altas o blanqueos) para imprimir o dictar. */
-export const CredentialsSheet = ({ items, onClose, title = 'Credenciales generadas' }: { items: Credential[]; onClose: () => void; title?: string }) => {
+export const CredentialsSheet = ({ items: given, onClose, title = 'Credenciales generadas' }: { items: Credential[]; onClose: () => void; title?: string }) => {
   const toast = useToast();
+  // Con los envíos pausados no salió ningún mail, aunque se haya dejado tildado.
+  const { session } = useSchool();
+  const items = session?.outboundPaused ? given.map((c) => ({ ...c, email: null })) : given;
   const copy = () =>
     navigator.clipboard
       .writeText(items.map((c) => `${c.name}\nUsuario: ${c.login}\nContraseña temporal: ${c.tempPassword}`).join('\n\n'))

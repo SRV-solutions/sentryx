@@ -59,6 +59,8 @@ export interface SchoolSession {
   /** Funciones que dependen de la configuración del servidor (ej: adjuntos requieren el almacenamiento R2). */
   features?: { fileUploads: boolean; maxUploadMb?: number };
   school: { id: number; name: string; slug: string; logoUrl: string | null; isDemo?: boolean };
+  /** Envíos pausados: no sale ningún mail ni notificación al celular hacia la gente del colegio. */
+  outboundPaused?: boolean;
   /** Niveles a los que tiene acceso el personal (selector de nivel). */
   levels: Array<{ id: number; name: string; type: LevelType }>;
   activeLevelId: number | null;

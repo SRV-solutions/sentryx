@@ -44,6 +44,8 @@ export class School extends Model<InferAttributes<School>, InferCreationAttribut
   declare active: CreationOptional<boolean>;
   /** Colegio de demostración (datos ficticios, creado desde la consola): no se factura. */
   declare isDemo: CreationOptional<boolean>;
+  /** Envíos pausados: no sale ningún mail ni push hacia la gente del colegio (services/outbound.ts). */
+  declare outboundPaused: CreationOptional<boolean>;
   /** Constancias: quién firma, en qué ciudad y si las familias pueden emitirlas solas. */
   declare documentSettings: CreationOptional<DocumentSettings | null>;
   declare fiscalData: CreationOptional<SchoolFiscalData | null>;
@@ -64,6 +66,7 @@ School.init(
     storageQuotaMb: { type: DataTypes.INTEGER, allowNull: true },
     active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     isDemo: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    outboundPaused: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     documentSettings: { type: DataTypes.JSONB, allowNull: true },
     fiscalData: { type: DataTypes.JSONB, allowNull: true },
     createdAt: DataTypes.DATE,

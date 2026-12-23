@@ -30,6 +30,7 @@ export const dispatchAnnouncement = async (a: Announcement, session: SchoolSessi
   if (!sent) return false;
 
   notify({
+    schoolId: a.schoolId,
     userIds: [...recipients.keys()],
     title: `${a.priority === 'URGENT' ? 'URGENTE: ' : ''}${a.title}`,
     message: a.body.slice(0, 160),

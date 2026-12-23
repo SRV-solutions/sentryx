@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Building2, Copy, ExternalLink, Users, GraduationCap, Trash2, AlertTriangle, Handshake, FlaskConical, KeyRound, Send } from 'lucide-react';
+import { Plus, Building2, Copy, ExternalLink, Users, GraduationCap, Trash2, AlertTriangle, Handshake, FlaskConical, KeyRound, Send, MailX, MailCheck } from 'lucide-react';
 import { apiGet, apiSend, setSchoolId } from '../../lib/api';
 import { useSchool } from '../../school/SchoolContext';
 import { Badge, Empty, ErrorBox, Field, PageHeader, Sheet, Skeleton, useToast, fmtDate } from '../../ui';
@@ -19,6 +19,8 @@ interface SchoolRow {
   active: boolean;
   /** Colegio de demostración: datos ficticios, cuentas @example.com, no se factura. */
   isDemo: boolean;
+  /** Envíos pausados: no sale ningún mail ni push hacia la gente del colegio. */
+  outboundPaused: boolean;
   createdAt: string;
   levels: string[] | null;
   activeUsers: number;
@@ -78,6 +80,7 @@ const NewSchoolSheet = ({ onClose, onCreated }: { onClose: () => void; onCreated
           <Field label="Email"><input className="input" type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
           <Field label="DNI (opcional)"><input className="input" inputMode="numeric" value={f.dni} onChange={(e) => setF({ ...f, dni: e.target.value })} /></Field>
         </div>
+        <div className="alert alert-warn small"><MailX size={18} /><div>El colegio se crea con los <b>envíos pausados</b>: nadie recibe mails ni notificaciones hasta que los actives desde esta pantalla.</div></div>
         {error && <div className="alert alert-danger small">{error}</div>}
         <button className="btn btn-accent btn-block" disabled={create.isPending || !f.levels.length}>{create.isPending ? 'Creando…' : 'Crear colegio'}</button>
       </form>
@@ -173,6 +176,19 @@ export default function PlatformSchoolsPage() {
     onSuccess: (_r, s) => (qc.invalidateQueries({ queryKey: ['platform-schools'] }), toast(s.active ? 'Colegio suspendido' : 'Colegio reactivado')),
     onError: (e: Error) => toast(e.message, true),
   });
+  const outbound = useMutation({
+    mutationFn: (s: SchoolRow) => apiSend('PATCH', `/platform/schools/${s.id}`, { outboundPaused: !s.outboundPaused }),
+    onSuccess: (_r, s) => {
+      qc.invalidateQueries({ queryKey: ['platform-schools'] });
+      qc.invalidateQueries({ queryKey: ['school-session'] });
+      toast(s.outboundPaused ? 'Envíos activados: desde ahora salen mails y notificaciones' : 'Envíos pausados: no sale ningún mail ni notificación');
+    },
+    onError: (e: Error) => toast(e.message, true),
+  });
+  const toggleOutbound = (s: SchoolRow) => {
+    const question = `¿Activar los envíos de "${s.name}"? Desde ahora el personal y las familias van a recibir mails y notificaciones. Lo que se frenó mientras estaba pausado no se envía.`;
+    if (!s.outboundPaused || window.confirm(question)) outbound.mutate(s);
+  };
   const enter = (s: SchoolRow) => {
     setSchoolId(s.id);
     switchSchool(s.id);
@@ -199,7 +215,7 @@ export default function PlatformSchoolsPage() {
           <div key={s.id} className="card card-pad stack" style={{ opacity: s.active ? 1 : 0.6 }}>
             <div className="row-between">
               <div className="h3">{s.name}</div>
-              <span className="row" style={{ gap: 6 }}>{s.isDemo && <Badge tone="warn"><FlaskConical size={12} /> Demo</Badge>}{!s.active && <Badge tone="danger">Suspendido</Badge>}</span>
+              <span className="row" style={{ gap: 6 }}>{s.isDemo && <Badge tone="warn"><FlaskConical size={12} /> Demo</Badge>}{!s.active && <Badge tone="danger">Suspendido</Badge>}{s.outboundPaused && <Badge tone="warn"><MailX size={12} /> Envíos pausados</Badge>}</span>
             </div>
             <div className="xs muted">{(s.levels ?? []).join(' · ') || 'Sin niveles'}{s.cue ? ` · CUE ${s.cue}` : ''} · alta {fmtDate(s.createdAt)}</div>
             <div className="row wrap" style={{ gap: 6 }}>
@@ -230,6 +246,7 @@ export default function PlatformSchoolsPage() {
               <button className="btn btn-sm btn-ghost" onClick={() => setAccessOf(s)} disabled={!s.active}><Send size={14} /> Dar acceso</button>
               {s.isDemo && <button className="btn btn-sm btn-ghost" disabled={demoPassword.isPending} onClick={() => window.confirm('Se genera una contraseña nueva para todos los usuarios demo de este colegio y la anterior deja de servir. ¿Seguimos?') && demoPassword.mutate(s)}><KeyRound size={14} /> Nueva clave demo</button>}
               <button className="btn btn-sm btn-ghost" onClick={() => setContractsOf(s)}><Handshake size={14} /> Acuerdo y topes</button>
+              <button className="btn btn-sm btn-ghost" disabled={outbound.isPending} onClick={() => toggleOutbound(s)}>{s.outboundPaused ? <><MailCheck size={14} /> Activar envíos</> : <><MailX size={14} /> Pausar envíos</>}</button>
               <button className="btn btn-sm btn-ghost" onClick={() => toggle.mutate(s)}>{s.active ? 'Suspender' : 'Reactivar'}</button>
               {!s.active && <button className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }} onClick={() => setDeleting(s)}><Trash2 size={14} /> Eliminar</button>}
             </div>

@@ -2,6 +2,7 @@ import webpush from 'web-push';
 import { Op } from 'sequelize';
 import { env } from '../config/env';
 import { DeviceToken } from '../models';
+import { allowedUserIds, outboundSchool } from './outbound';
 
 if (env.pushEnabled) {
   webpush.setVapidDetails(env.VAPID_SUBJECT, env.VAPID_PUBLIC_KEY!, env.VAPID_PRIVATE_KEY!);
@@ -96,7 +97,9 @@ const sendExpoPush = async (tokens: DeviceToken[], payload: PushPayload) => {
 };
 
 /** Envía la notificación a todos los dispositivos (navegador y app) de esos usuarios. */
-export const sendPush = async (userIds: number[], payload: PushPayload) => {
+export const sendPush = async (recipients: number[], payload: PushPayload, schoolId?: number | null) => {
+  // Colegios con los envíos pausados: no sale nada.
+  const userIds = await allowedUserIds(recipients, outboundSchool(schoolId));
   if (!userIds.length) return;
   const tokens = await DeviceToken.findAll({ where: { userId: { [Op.in]: userIds } } });
   const web = env.pushEnabled ? tokens.filter((t) => t.kind === 'WEBPUSH') : [];

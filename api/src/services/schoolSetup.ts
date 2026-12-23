@@ -43,10 +43,12 @@ export const createSchool = async (input: {
   cue?: string | null;
   levels: LevelType[];
   year: number;
+  /** Nace sin enviar mails ni push, hasta que el equipo de Sentryx los active. */
+  outboundPaused?: boolean;
 }) =>
   sequelize.transaction(async (transaction) => {
     const school = await School.create(
-      { name: input.name, slug: input.slug, cue: input.cue ?? null, address: null, phone: null, email: null, logoUrl: null },
+      { name: input.name, slug: input.slug, cue: input.cue ?? null, address: null, phone: null, email: null, logoUrl: null, outboundPaused: !!input.outboundPaused },
       { transaction }
     );
     const year = await AcademicYear.create(
