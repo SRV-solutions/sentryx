@@ -111,7 +111,7 @@ export const AssignmentsByDivision = () => {
                     {as.map((a) => (
                       <span key={a.id} className="badge badge-info">
                         {a.Teacher?.lastName}, {a.Teacher?.firstName}
-                        <button onClick={() => unassign.mutate(a.id)} disabled={unassign.isPending} style={{ background: 'none', border: 0, cursor: 'pointer', color: 'inherit' }} aria-label="Quitar"><X size={12} /></button>
+                        <button className="tap" onClick={() => unassign.mutate(a.id)} disabled={unassign.isPending} style={{ background: 'none', border: 0, cursor: 'pointer', color: 'inherit' }} aria-label="Quitar"><X size={12} /></button>
                       </span>
                     ))}
                     <TeacherSelect people={people} exclude={as.map((a) => a.teacherId)} onPick={(p) => assign.mutate({ divisionId: d.id, subjectId: sub.id, teacherId: p.userId, name: p.name })} />

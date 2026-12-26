@@ -1,6 +1,7 @@
 /* Calendario del aula (school/ClassroomCalendar.tsx). Colores por tipo con los tokens del tema (claro/oscuro). */
 .ccal-head { display: flex; align-items: center; gap: 8px; }
-.ccal-title { flex: 1; min-width: 0; font-size: 17px; font-weight: 900; text-transform: capitalize; }
+.ccal-title { flex: 1; min-width: 0; font-size: 17px; font-weight: 900; }
+.ccal-title::first-letter { text-transform: uppercase; }
 .ccal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--text-3); }
 .ccal-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .ccal-dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; border: 1px solid currentColor; }

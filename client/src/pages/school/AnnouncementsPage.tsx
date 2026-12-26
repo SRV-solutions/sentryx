@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Megaphone, Paperclip, Plus, CheckCheck, AlertTriangle, Search, X, Clock, FileEdit, Archive, CalendarDays, MessageCircle, Reply } from 'lucide-react';
 import { apiGet } from '../../lib/api';
-import { Empty, ErrorBox, PageHeader, Skeleton, Tabs, Badge, timeAgo, fullName, Avatar, fmtDate } from '../../ui';
+import { ChipRow, Empty, ErrorBox, PageHeader, Skeleton, Tabs, Badge, timeAgo, fullName, Avatar, fmtDate } from '../../ui';
 import { ANNOUNCEMENT_CATEGORIES, ANNOUNCEMENT_CATEGORY_LABELS, type AnnouncementCategory, type Paginated, type PersonLite } from '../../school/types';
 import { CategoryBadge, useDebounced } from '../../school/announcements';
 import { ConversationsList } from './ThreadsPage';
@@ -172,7 +172,7 @@ export default function AnnouncementsPage() {
           </div>
         ) : (
           <>
-            <div className="chips" style={{ flexWrap: 'wrap' }}>
+            <ChipRow value={box} label="Filtros">
               {box === 'inbox' ? (
                 <>
                   {chip('Sin leer', filters.unread, () => toggle('unread'))}
@@ -192,12 +192,12 @@ export default function AnnouncementsPage() {
               {box === 'inbox' && chip('Archivados', filters.archived, () => toggle('archived'))}
               <button type="button" className={`chip ${showDates || filters.from || filters.to ? 'active' : ''}`} onClick={() => setShowDates((v) => !v)}><CalendarDays size={14} /> Fechas</button>
               {active && <button type="button" className="chip" onClick={() => (setFilters(EMPTY), setShowDates(false))}><X size={14} /> Limpiar</button>}
-            </div>
+            </ChipRow>
             {/* Los tipos van en una fila deslizable aparte: son muchos y en el celular no deben empujar los otros filtros. */}
-            <div className="chips" role="group" aria-label="Filtrar por tipo">
+            <ChipRow value={filters.category} label="Filtrar por tipo">
               {chip('Todos los tipos', !filters.category, () => set({ category: '' }))}
               {ANNOUNCEMENT_CATEGORIES.map((c) => chip(ANNOUNCEMENT_CATEGORY_LABELS[c], filters.category === c, () => set({ category: filters.category === c ? '' : c })))}
-            </div>
+            </ChipRow>
             {showDates && (
               <div className="row wrap" style={{ gap: 8 }}>
                 <label className="row small" style={{ gap: 6 }}>Desde <input type="date" className="input" style={{ minHeight: 36 }} value={filters.from} max={filters.to || undefined} onChange={(e) => set({ from: e.target.value })} /></label>

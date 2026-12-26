@@ -69,6 +69,8 @@ export class ReportCardTemplate extends Model<InferAttributes<ReportCardTemplate
   declare id: CreationOptional<number>;
   declare schoolId: ForeignKey<number>;
   declare levelId: ForeignKey<number>;
+  /** Diseño propio de un ciclo anterior (historial importado con otro formato). null = el diseño del nivel. */
+  declare academicYearId: CreationOptional<number | null>;
   declare config: ReportCardConfig;
   declare updatedById: ForeignKey<number>;
   declare createdAt: CreationOptional<Date>;
@@ -80,12 +82,13 @@ ReportCardTemplate.init(
     id: { type: DataTypes.INTEGER, primaryKey: true, autoIncrement: true },
     schoolId: { type: DataTypes.INTEGER, allowNull: false },
     levelId: { type: DataTypes.INTEGER, allowNull: false },
+    academicYearId: { type: DataTypes.INTEGER, allowNull: true },
     config: { type: DataTypes.JSONB, allowNull: false },
     updatedById: { type: DataTypes.INTEGER, allowNull: false },
     createdAt: DataTypes.DATE,
     updatedAt: DataTypes.DATE,
   },
-  { sequelize, modelName: 'ReportCardTemplate', tableName: 'ReportCardTemplate', indexes: [{ unique: true, fields: ['levelId'] }] }
+  { sequelize, modelName: 'ReportCardTemplate', tableName: 'ReportCardTemplate', indexes: [{ unique: true, fields: ['levelId', 'academicYearId'] }] }
 );
 
 /**
@@ -176,6 +179,8 @@ export class StudentReportData extends Model<InferAttributes<StudentReportData>,
   /** clave del campo (de general o additional, o una de ENTRY_EXIT_KEYS) → respuesta. */
   declare general: Record<string, string>;
   declare ppiSubjectIds: number[];
+  /** Inasistencias por período (id → faltas) importadas de un boletín ya emitido. Con ellas no se usa la asistencia diaria. */
+  declare absences: CreationOptional<Record<string, number> | null>;
   declare updatedById: ForeignKey<number>;
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
@@ -189,6 +194,7 @@ StudentReportData.init(
     academicYearId: { type: DataTypes.INTEGER, allowNull: false },
     general: { type: DataTypes.JSONB, allowNull: false, defaultValue: {} },
     ppiSubjectIds: { type: DataTypes.JSONB, allowNull: false, defaultValue: [] },
+    absences: { type: DataTypes.JSONB, allowNull: true },
     updatedById: { type: DataTypes.INTEGER, allowNull: false },
     createdAt: DataTypes.DATE,
     updatedAt: DataTypes.DATE,

@@ -118,10 +118,10 @@ const GradesTable = ({ d: card, config, areas, extraRow, loaded, onlyRegular }: 
   extraRow?: ReactNode;
   /** Períodos que ya tienen algo cargado: ahí, un criterio sin valoración sale con un guion (no se evaluó). */
   loaded: Set<number>;
-  /** Sin las columnas de cierre (nota de cuatrimestre, nota final): las valoraciones actitudinales no las llevan. */
+  /** Sin las columnas de cierre (nota de cuatrimestre, nota final): las valoraciones actitudinales no las llevan, salvo que tengan algo cargado. */
   onlyRegular?: boolean;
 }) => {
-  const d = onlyRegular ? { ...card, periods: card.periods.filter((p) => !isClosing(p)) } : card;
+  const d = onlyRegular ? { ...card, periods: card.periods.filter((p) => !isClosing(p) || areas.some((a) => a.cells[p.id])) } : card;
   const groups = d.periods.reduce<Array<{ name: string | null; count: number }>>((acc, p) => {
     const last = acc[acc.length - 1];
     if (last && last.name === p.groupName) last.count++;
@@ -201,7 +201,7 @@ export const ReportCardDocument = ({ data: d, config: override }: { data: Report
   const attitudinal = (d.attitudinal ?? []).map((a) => ({
     key: a.id,
     name: a.text,
-    cells: Object.fromEntries(d.periods.map((p) => [p.id, isClosing(p) ? '' : formatValue(a.grades[p.id], config, year)])),
+    cells: Object.fromEntries(d.periods.map((p) => [p.id, formatValue(a.grades[p.id], config, year)])),
     indicators: a.indicators,
   }));
   const narratives = d.periods.filter((p) => p.kind === 'NARRATIVE').map((p) => ({ period: p, rows: d.rows.filter((r) => r.grades[p.id]?.narrative) })).filter((n) => n.rows.length);

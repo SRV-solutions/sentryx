@@ -3,6 +3,9 @@ import { createPortal } from 'react-dom';
 import { Inbox, Eye, EyeOff, X } from 'lucide-react';
 import { mediaUrl } from '../lib/api';
 
+/** Con mouse y teclado: recién ahí conviene enfocar un buscador solo (en el celular abriría el teclado y taparía la pantalla). */
+export const hasKeyboard = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
 /* ---------------- Primitivos ---------------- */
 
 export const Spinner = ({ center }: { center?: boolean }) =>
@@ -78,9 +81,43 @@ export const PageHeader = ({ title, subtitle, actions }: { title: ReactNode; sub
   </div>
 );
 
+/**
+ * Fila que se desliza de costado (solapas, filtros): lleva a la vista la opción elegida y difumina el borde
+ * hacia el que quedan más opciones (en el celular no hay barra de desplazamiento que lo muestre).
+ */
+const useScrollRow = (value: unknown) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = ref.current;
+    if (!row) return;
+    const update = () => {
+      row.toggleAttribute('data-more-left', row.scrollLeft > 2);
+      row.toggleAttribute('data-more-right', row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
+    };
+    update();
+    row.addEventListener('scroll', update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(row);
+    for (const child of row.children) observer.observe(child);
+    return () => {
+      row.removeEventListener('scroll', update);
+      observer.disconnect();
+    };
+  });
+  useEffect(() => {
+    const row = ref.current;
+    const active = row?.querySelector<HTMLElement>('.active');
+    if (!row || !active || row.scrollWidth <= row.clientWidth) return;
+    const offset = active.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+    row.scrollTo({ left: offset - (row.clientWidth - active.offsetWidth) / 2 });
+  }, [value]);
+  return ref;
+};
+
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: Array<{ value: T; label: ReactNode }> }) {
+  const row = useScrollRow(value);
   return (
-    <div className="tabs" role="tablist">
+    <div ref={row} className="tabs scroll-row" role="tablist">
       {items.map((i) => (
         <button type="button" key={i.value} role="tab" aria-selected={value === i.value} className={`tab ${value === i.value ? 'active' : ''}`} onClick={() => onChange(i.value)}>
           {i.label}
@@ -90,9 +127,16 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
   );
 }
 
+/** Filtros que se combinan entre sí, en una fila que se desliza de costado. */
+export function ChipRow({ value, label, children }: { value: unknown; label?: string; children: ReactNode }) {
+  const row = useScrollRow(value);
+  return <div ref={row} className="chips scroll-row" role="group" aria-label={label}>{children}</div>;
+}
+
 export function Chips<T extends string | number>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: Array<{ value: T; label: ReactNode }> }) {
+  const row = useScrollRow(value);
   return (
-    <div className="chips">
+    <div ref={row} className="chips scroll-row">
       {items.map((i) => (
         <button type="button" key={String(i.value)} className={`chip ${value === i.value ? 'active' : ''}`} onClick={() => onChange(i.value)}>
           {i.label}

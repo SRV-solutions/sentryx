@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Search, FileText, Film, Image as ImageIcon, Music, Check, FolderOpen } from 'lucide-react';
 import { apiGet, formatBytes, type UploadedFile } from '../lib/api';
-import { Sheet, Skeleton, Empty, fmtDate } from '../ui';
+import { Sheet, Skeleton, Empty, fmtDate, hasKeyboard } from '../ui';
 import type { Paginated } from './types';
 
 interface FileRow { id: number; name: string; mimeType: string; size: number; purpose: string; createdAt: string; Division: { id: number; name: string } | null }
@@ -54,7 +54,7 @@ export const FilePicker = ({ open, onClose, onPick, max = 10, exclude = [], acce
       <div className="stack">
         <div style={{ position: 'relative' }}>
           <Search size={16} className="muted" style={{ position: 'absolute', left: 12, top: 13, pointerEvents: 'none' }} />
-          <input className="input" style={{ paddingLeft: 36 }} placeholder="Buscar por nombre" value={search} onChange={(e) => setSearch(e.target.value)} autoFocus />
+          <input className="input" style={{ paddingLeft: 36 }} placeholder="Buscar por nombre" value={search} onChange={(e) => setSearch(e.target.value)} autoFocus={hasKeyboard()} />
         </div>
         <div className="chips">
           {([['all', 'Todos'], ['image', 'Fotos'], ['video', 'Videos'], ['doc', 'Documentos']] as Array<[Kind, string]>)

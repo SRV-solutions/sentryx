@@ -47,7 +47,7 @@ export const PickedChips = ({ items, onRemove, empty, fallback = 'Persona elegid
       {items.map((p) => (
         <span key={p.id} className="chip active row" style={{ gap: 6, paddingRight: 6, minHeight: 32, cursor: 'default' }}>
           <span className="truncate" style={{ maxWidth: 220 }}>{p.name ?? fallback}</span>
-          <button type="button" onClick={() => onRemove(p.id)} aria-label={`Quitar a ${p.name ?? fallback}`} style={{ background: 'none', border: 0, color: 'inherit', padding: 2, cursor: 'pointer', display: 'inline-flex' }}>
+          <button className="tap" type="button" onClick={() => onRemove(p.id)} aria-label={`Quitar a ${p.name ?? fallback}`} style={{ background: 'none', border: 0, color: 'inherit', padding: 2, cursor: 'pointer', display: 'inline-flex' }}>
             <X size={14} />
           </button>
         </span>

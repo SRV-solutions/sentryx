@@ -339,7 +339,7 @@ export default function StudentPage() {
           {report.error && <ErrorBox error={report.error} />}
           {report.data && (
             <>
-              <div className="row-between no-print">
+              <div className="row-between wrap no-print">
                 <span className="small muted">{isGuardian || !can(Entity.GRADES, Action.READ) ? 'Se muestran los períodos publicados por la escuela.' : 'Vista del personal: incluye períodos sin publicar.'}</span>
                 <div className="row wrap" style={{ gap: 8 }}>
                   {report.data.canEditData && hasReportData(report.data.template) && (

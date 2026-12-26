@@ -178,7 +178,7 @@ export default function ChannelPage() {
               {showDay && <div className="bubble bubble-system">{day}</div>}
               <div className={`bubble ${mine ? 'bubble-me' : 'bubble-other'}`} style={m.hidden ? { opacity: 0.6 } : undefined}>
                 {!mine && m.sender && (
-                  <button className="xs" style={{ display: 'block', background: 'none', border: 0, padding: 0, marginBottom: 2, fontWeight: 800, color: isTeacher ? 'var(--accent)' : 'var(--primary)', cursor: 'pointer' }} onClick={() => setProfileId(m.senderId)}>
+                  <button className="xs tap" style={{ display: 'block', background: 'none', border: 0, padding: 0, marginBottom: 2, fontWeight: 800, color: isTeacher ? 'var(--accent)' : 'var(--primary)', cursor: 'pointer' }} onClick={() => setProfileId(m.senderId)}>
                     {m.sender.firstName} {m.sender.lastName}{isTeacher ? ' · Docente' : ''}
                   </button>
                 )}
@@ -192,7 +192,7 @@ export default function ChannelPage() {
                 <div className="bubble-meta row" style={{ gap: 6, justifyContent: 'flex-end' }}>
                   {time(m.createdAt)}
                   {moderator && !mine && (
-                    <button aria-label="Moderar" onClick={() => setActionsFor(m)} style={{ background: 'none', border: 0, padding: 0, color: 'inherit', cursor: 'pointer' }}><MoreVertical size={14} /></button>
+                    <button className="tap" aria-label="Moderar" onClick={() => setActionsFor(m)} style={{ background: 'none', border: 0, padding: 0, color: 'inherit', cursor: 'pointer' }}><MoreVertical size={14} /></button>
                   )}
                 </div>
               </div>

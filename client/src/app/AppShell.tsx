@@ -288,11 +288,11 @@ export const AppShell = ({ children, title }: { children: ReactNode; title?: str
               </span>
             </button>
           ) : (
-            <img src={SRV_LOGO} alt="" width={26} height={26} className="hide-desktop" />
+            <span className="grow hide-desktop"><img src={SRV_LOGO} alt="" width={26} height={26} /></span>
           )}
           <div className="hide-mobile" style={{ flex: '0 1 420px', minWidth: 0 }}><GlobalSearch /></div>
           <div className="topbar-title hide-mobile">{title ?? (levelName ? `${session?.school.name} · ${levelName}` : session?.school.name) ?? 'Sentryx'}</div>
-          <div className="hide-desktop" style={{ flex: '0 1 160px', minWidth: 0 }}><GlobalSearch compact /></div>
+          <div className="hide-desktop topbar-search"><GlobalSearch compact /></div>
           <button className="icon-btn" onClick={toggleTheme} aria-label={darkMode ? 'Modo claro' : 'Modo oscuro'}>
             {darkMode ? <Sun size={20} /> : <Moon size={20} />}
           </button>

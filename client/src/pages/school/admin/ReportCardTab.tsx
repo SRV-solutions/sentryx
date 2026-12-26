@@ -417,7 +417,7 @@ export const ReportCardTab = () => {
             <p className="small muted">Sale una línea para firmar y sellar a mano por cada firma, con el cargo y, si querés, el nombre aclarado. Con «Docente del curso», el nombre sale solo en cada boletín: el de quien dicta más áreas en ese curso (la maestra de grado).</p>
           </div>
           {form.signatures.map((x, i) => (
-            <div key={i} className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+            <div key={i} className="row wrap" style={{ gap: 8 }}>
               <input className="input grow" maxLength={60} placeholder="Cargo o rol, ej: Directora" value={x.label} onChange={(e) => patch({ signatures: form.signatures.map((y, j) => (j === i ? { ...y, label: e.target.value } : y)) })} />
               <input className="input grow" maxLength={80} placeholder={x.courseTeacher ? 'Sale el nombre del docente del curso' : 'Nombre (opcional)'} disabled={!!x.courseTeacher} value={x.courseTeacher ? '' : x.name} onChange={(e) => patch({ signatures: form.signatures.map((y, j) => (j === i ? { ...y, name: e.target.value } : y)) })} />
               <label className="row xs" style={{ gap: 4, whiteSpace: 'nowrap' }}><input type="checkbox" checked={!!x.courseTeacher} onChange={(e) => patch({ signatures: form.signatures.map((y, j) => (j === i ? { ...y, courseTeacher: e.target.checked, name: e.target.checked ? '' : y.name } : y)) })} /> Docente del curso</label>

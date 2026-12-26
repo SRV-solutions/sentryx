@@ -193,7 +193,7 @@ export interface ReportCard {
   attitudinal?: Array<IndicatorRow & { indicators: IndicatorRow[] }>;
   /** Datos del alumno para el boletín (aspectos generales, datos adicionales, ingreso y egreso): clave → respuesta. */
   general?: Record<string, string>;
-  attendance?: { byPeriod: Record<number, { total: number; unjustified: number }>; total: number } | null;
+  attendance?: { byPeriod: Record<number, { total: number; unjustified?: number }>; total: number } | null;
   template?: ReportCardConfig;
   /** El que mira puede cargar aspectos generales y PPI. */
   canEditData?: boolean;

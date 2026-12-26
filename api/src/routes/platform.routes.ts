@@ -8,6 +8,8 @@ import * as SupportController from '../controllers/support.controller';
 import * as SupportValidator from '../validators/support.validator';
 import * as AuditController from '../controllers/audit.controller';
 import * as AuditValidator from '../validators/audit.validator';
+import * as ReportImportController from '../controllers/reportImport.controller';
+import * as ReportImportValidator from '../validators/reportImport.validator';
 import { validate } from '../lib/http';
 import { authorize } from '../middlewares/authorize';
 import { Entity, Action } from '../constants/permissions';
@@ -25,6 +27,9 @@ router.post('/demo-schools/preview', authorize(Entity.SCHOOLS, Action.CREATE), v
 router.post('/demo-schools', authorize(Entity.SCHOOLS, Action.CREATE), validate(PlatformValidator.createDemoSchool), PlatformController.createDemoSchoolHandler);
 router.post('/schools/:id/demo-password', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.resetDemoPassword), PlatformController.resetDemoPassword);
 router.post('/schools/:id/legal-rep-access', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.legalRepAccess), PlatformController.grantLegalRepAccess);
+// Historial de boletines de un colegio: diseño de cada nivel y ciclo, y después un curso por pedido
+router.put('/schools/:id/report-import/template', authorize(Entity.SCHOOLS, Action.UPDATE), validate(ReportImportValidator.importTemplate), ReportImportController.importTemplate);
+router.post('/schools/:id/report-import/course', authorize(Entity.SCHOOLS, Action.UPDATE), validate(ReportImportValidator.importCourse), ReportImportController.importCourse);
 
 // Acuerdos comerciales: plan incluido, precio pactado y topes de cada colegio por período
 router.get('/schools/:id/contracts', authorize(Entity.SCHOOLS, Action.READ), validate(PlatformValidator.listContracts), PlatformController.listContracts);

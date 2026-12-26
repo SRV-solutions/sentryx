@@ -10,7 +10,7 @@ const UPDATED = '18 de diciembre de 2026';
 
 const Frame = ({ title, children }: { title: string; children: ReactNode }) => (
   <div style={{ minHeight: '100vh', background: 'var(--bg)', padding: '24px 16px 48px' }}>
-    <article className="card card-pad stack" style={{ maxWidth: 760, margin: '0 auto', lineHeight: 1.6 }}>
+    <article className="card card-pad stack prose" style={{ maxWidth: 760, margin: '0 auto', lineHeight: 1.6 }}>
       <div className="row" style={{ gap: 8 }}>
         <img src="https://wearesrv.com/srv-logo-96.webp" alt="" width={28} height={28} />
         <b>Sentryx</b>

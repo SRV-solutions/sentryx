@@ -36,7 +36,7 @@ interface DebtorRow {
   billed: number; paid: number; inReview: number; pending: number; overdue: number; pendingCount: number; oldestDue: string | null;
 }
 type Tab = 'comprobantes' | 'alumnos' | 'cuotas' | 'emitir' | 'facturas' | 'cuenta';
-const KPI = { fontSize: 'clamp(17px, 4.6vw, 26px)', fontWeight: 900, whiteSpace: 'nowrap' } as const;
+const KPI = { fontSize: 'clamp(15px, 4.2vw, 20px)', fontWeight: 900, whiteSpace: 'nowrap' } as const;
 
 const useDebounced = <T,>(value: T, ms = 300) => {
   const [v, setV] = useState(value);
@@ -718,7 +718,7 @@ export default function CollectionsPage() {
         </div>
       )}
       {s && (
-        <div className="grid grid-2 grid-4">
+        <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(46%, 190px), 1fr))' }}>
           <Card><div className="xs muted">Comprobantes por revisar</div><div style={{ ...KPI, color: s.pendingProofs ? 'var(--accent)' : undefined }}>{s.pendingProofs}</div><div className="xs muted">{money(s.inReviewAmount)} en revisión</div></Card>
           <Card><div className="xs muted">Pendiente de cobro</div><div style={KPI}>{money(s.pendingAmount)}</div><div className="xs muted">{s.pending} cuota{s.pending === 1 ? '' : 's'}</div></Card>
           <Card><div className="xs muted">Vencido</div><div style={{ ...KPI, color: s.overdue ? 'var(--danger)' : undefined }}>{money(s.overdueAmount)}</div><div className="xs muted">{s.overdue} cuota{s.overdue === 1 ? '' : 's'}</div></Card>

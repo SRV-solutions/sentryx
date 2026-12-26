@@ -80,7 +80,7 @@ export const StructureTab = () => {
                     {as.map((a) => (
                       <span key={a.id} className="badge badge-info">
                         {a.Teacher?.firstName} {a.Teacher?.lastName}
-                        <button onClick={() => unassign.mutate(a.id)} style={{ background: 'none', border: 0, cursor: 'pointer', color: 'inherit' }} aria-label="Quitar"><X size={12} /></button>
+                        <button className="tap" onClick={() => unassign.mutate(a.id)} style={{ background: 'none', border: 0, cursor: 'pointer', color: 'inherit' }} aria-label="Quitar"><X size={12} /></button>
                       </span>
                     ))}
                     <select className="select" style={{ width: 180, minHeight: 34, padding: '4px 10px', fontSize: 14 }} value="" onChange={(e) => e.target.value && assign.mutate({ divisionId: d.id, subjectId: sub.id, teacherId: Number(e.target.value) })}>

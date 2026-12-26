@@ -70,7 +70,7 @@ export const saveTemplate = asyncHandler(async (req, res) => {
   const session = req.schoolSession!;
   const level = await levelInScope(session, Number(req.params.id));
   const config = (req.body as { config: z.infer<typeof reportCardConfig> }).config;
-  const existing = await ReportCardTemplate.findOne({ where: { levelId: level.id } });
+  const existing = await ReportCardTemplate.findOne({ where: { levelId: level.id, academicYearId: null } });
   const before = existing?.toJSON() ?? null;
   const template = existing
     ? await existing.update({ config: config as never, updatedById: session.userId })

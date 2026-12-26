@@ -73,7 +73,7 @@ export default function SubjectsPage() {
 
       {view !== 'assign' && Object.entries(byDivision).map(([title, subjects]) => (
         <section key={title} className="stack">
-          <div className="row-between">
+          <div className="row-between wrap">
             <h2 className="h2">{title}</h2>
             <div className="row wrap small" style={{ gap: 14 }}>
               {subjects[0].attitudinal && (canAll || subjects[0].canWriteAttitudinal) && <Link to={`/valoraciones/${subjects[0].division.id}`}>Valoraciones actitudinales →</Link>}

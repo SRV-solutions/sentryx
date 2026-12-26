@@ -204,7 +204,7 @@ const RequestsTab = () => {
 };
 
 const CatalogTab = ({ catalog }: { catalog: PlanInfo[] }) => (
-  <div className="grid grid-2">
+  <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))' }}>
     {catalog.map((plan) => (
       <Card key={plan.code}>
         <div className="stack" style={{ gap: 8 }}>

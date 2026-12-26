@@ -62,8 +62,10 @@ export const reportDataKeys = (config: ReportCardConfig) =>
     ...(config.entryExit ? ENTRY_EXIT_KEYS : []),
   ]);
 
-export const templateFor = async (levelId: number) => {
-  const template = await ReportCardTemplate.findOne({ where: { levelId } });
+/** Diseño del nivel. Con academicYearId, el propio de ese ciclo si lo tiene (historial importado con otro formato). */
+export const templateFor = async (levelId: number, academicYearId?: number | null) => {
+  const rows = await ReportCardTemplate.findAll({ where: { levelId, academicYearId: academicYearId ? { [Op.or]: [null, academicYearId] } : null } });
+  const template = rows.find((t) => t.academicYearId !== null) ?? rows[0];
   return { config: mergeConfig(template?.config), isDefault: !template, updatedAt: template?.updatedAt ?? null };
 };
 
@@ -230,14 +232,14 @@ export const buildReportCards = async (opts: { divisionId: number; studentIds: n
   if (!division?.Level || !opts.studentIds.length) return [];
   const level = division.Level;
 
-  const [school, year, periods, assignments, grades, publications, template, indicators, indicatorGrades, reportData, students] = await Promise.all([
+  const [school, year, periods, assignments, grades, publications, template, levelIndicators, indicatorGrades, reportData, students] = await Promise.all([
     School.findByPk(division.schoolId as number, { attributes: ['id', 'name', 'cue', 'address', 'logoUrl'] }),
-    AcademicYear.findByPk(division.academicYearId as number, { attributes: ['id', 'year'] }),
+    AcademicYear.findByPk(division.academicYearId as number, { attributes: ['id', 'year', 'isCurrent'] }),
     GradingPeriod.findAll({ where: { levelId: level.id, academicYearId: division.academicYearId }, order: [['order', 'ASC']] }),
     TeachingAssignment.findAll({ where: { divisionId: division.id }, include: [{ model: Subject, attributes: ['id', 'name'] }, { model: User, as: 'Teacher', attributes: ['id', 'firstName', 'lastName'] }] }),
     Grade.findAll({ where: { studentId: opts.studentIds, divisionId: division.id } }),
     ReportCardPublication.findAll({ where: { divisionId: division.id }, attributes: ['periodId', 'publishedAt'], raw: true }),
-    templateFor(level.id),
+    templateFor(level.id, division.academicYearId as number),
     indicatorsForDivision(division, false),
     IndicatorGrade.findAll({ where: { studentId: opts.studentIds, divisionId: division.id } }),
     StudentReportData.findAll({ where: { studentId: opts.studentIds, academicYearId: division.academicYearId } }),
@@ -265,6 +267,18 @@ export const buildReportCards = async (opts: { divisionId: number; studentIds: n
 
   const subjectNames = new Map<number, string>();
   assignments.forEach((a) => a.Subject && subjectNames.set(a.Subject.id, a.Subject.name));
+  // Materias con notas en el curso pero sin docente asignado (boletines importados): también salen, con su nombre.
+  const subjectOfIndicator = new Map(levelIndicators.filter((i) => i.subjectId !== null).map((i) => [i.id, i.subjectId as number]));
+  const gradedSubjects = new Set([...grades.map((g) => g.subjectId as number), ...indicatorGrades.flatMap((g) => subjectOfIndicator.get(g.indicatorId as number) ?? [])]);
+  const unnamed = [...gradedSubjects].filter((id) => !subjectNames.has(id));
+  if (unnamed.length) (await Subject.findAll({ where: { id: unnamed }, attributes: ['id', 'name'] })).forEach((s) => subjectNames.set(s.id, s.name));
+  // En un ciclo anterior salen los criterios con los que se evaluó a ese curso, no los que se agregaron después.
+  const usedIndicators = year?.isCurrent
+    ? null
+    : new Set((await IndicatorGrade.findAll({ where: { divisionId: division.id }, attributes: ['indicatorId'], group: ['indicatorId'], raw: true })).map((g) => g.indicatorId as number));
+  const indicators = usedIndicators
+    ? levelIndicators.filter((i) => usedIndicators.has(i.id) || levelIndicators.some((c) => c.parentId === i.id && usedIndicators.has(c.id)))
+    : levelIndicators;
   /** Nota final: la que carga la docente (valoración integral) si el nivel la tiene; si no, el promedio. */
   const finalSources = finalSourcesOf(periods);
   // Quien repite aprueba con otra nota las materias que ya había aprobado (si el nivel lo configuró).
@@ -335,14 +349,17 @@ export const buildReportCards = async (opts: { divisionId: number; studentIds: n
       : [];
 
     const myAbsences = absences.filter((a) => a.studentId === student.id);
+    const imported = Object.entries(data?.absences ?? {}).filter(([periodId]) => visibleIds.has(Number(periodId)));
     const attendance = config.attendance
-      ? {
+      ? imported.length
+        ? { byPeriod: Object.fromEntries(imported.map(([periodId, total]) => [periodId, { total }])) as Record<number, { total: number; unjustified?: number }>, total: round(imported.reduce((s, [, n]) => s + n, 0)) }
+        : {
           byPeriod: Object.fromEntries(
             datedPeriods.map((p) => {
               const inPeriod = myAbsences.filter((a) => a.date >= p.startDate! && a.date <= p.endDate!);
               return [p.id, { total: round(inPeriod.reduce((s, a) => s + Number(a.value), 0)), unjustified: round(inPeriod.filter((a) => !a.justified).reduce((s, a) => s + Number(a.value), 0)) }];
             })
-          ) as Record<number, { total: number; unjustified: number }>,
+          ) as Record<number, { total: number; unjustified?: number }>,
           total: round(myAbsences.filter((a) => datedPeriods.some((p) => a.date >= p.startDate! && a.date <= p.endDate!)).reduce((s, a) => s + Number(a.value), 0)),
         }
       : null;

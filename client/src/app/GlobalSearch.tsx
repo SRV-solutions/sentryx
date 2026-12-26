@@ -125,7 +125,7 @@ export const GlobalSearch = ({ compact }: { compact?: boolean }) => {
   if (!session) return null;
 
   return (
-    <div ref={boxRef} className={`gsearch ${compact ? 'gsearch-compact' : ''}`}>
+    <div ref={boxRef} className={`gsearch ${compact ? 'gsearch-compact' : ''} ${open ? 'gsearch-open' : ''}`}>
       <Search size={16} className="muted gsearch-icon" />
       <input
         ref={inputRef}

@@ -661,6 +661,18 @@ const migrations: Array<{
       await addColumnIfMissing(qi, "School", "outboundPaused", { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false });
     },
   },
+  {
+    // Historial de boletines importado: diseño propio de un ciclo anterior e inasistencias por período ya informadas.
+    name: "2026-12-26-report-history",
+    up: async (qi) => {
+      await addColumnIfMissing(qi, "ReportCardTemplate", "academicYearId", { type: DataTypes.INTEGER, allowNull: true });
+      await addColumnIfMissing(qi, "StudentReportData", "absences", { type: DataTypes.JSONB, allowNull: true });
+      await index(`DROP INDEX IF EXISTS "report_card_template_level_id"`);
+      await index(`CREATE UNIQUE INDEX IF NOT EXISTS "report_card_template_level_id_academic_year_id" ON "ReportCardTemplate" ("levelId", "academicYearId")`);
+      // Un solo diseño general por nivel: el índice de arriba no cubre los nulos.
+      await index(`CREATE UNIQUE INDEX IF NOT EXISTS "report_card_template_level" ON "ReportCardTemplate" ("levelId") WHERE "academicYearId" IS NULL`);
+    },
+  },
 ];
 
 const run = async () => {

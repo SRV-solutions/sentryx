@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Search, ChevronRight, BookOpen } from 'lucide-react';
 import { useSchool } from '../../school/SchoolContext';
 import { useAuth } from '../../context/AuthContext';
-import { PageHeader, Empty } from '../../ui';
+import { PageHeader, Empty, hasKeyboard } from '../../ui';
 import { searchHelp, visibleHelp } from '../../school/helpIndex';
 
 /** Índice de todo lo que se puede hacer, por sección, con buscador. Solo muestra lo que esta persona puede usar. */
@@ -22,7 +22,7 @@ export default function HelpPage() {
       <PageHeader title="Ayuda e índice" subtitle="¿No te acordás dónde estaba algo? Escribilo como lo dirías: “notas”, “faltas”, “boletín”, “cuota”, “pasar de grado”. También funciona desde la barra de arriba (Ctrl+K)." />
       <div className="row" style={{ position: 'relative' }}>
         <Search size={18} className="muted" style={{ position: 'absolute', left: 12, pointerEvents: 'none' }} />
-        <input className="input" style={{ paddingLeft: 40, minHeight: 48, fontSize: 16 }} placeholder="¿Qué querés hacer?" value={q} onChange={(e) => setQ(e.target.value)} autoFocus aria-label="Buscar en la ayuda" />
+        <input className="input" style={{ paddingLeft: 40, minHeight: 48, fontSize: 16 }} placeholder="¿Qué querés hacer?" value={q} onChange={(e) => setQ(e.target.value)} autoFocus={hasKeyboard()} aria-label="Buscar en la ayuda" />
       </div>
       {hits && !hits.length && <Empty title="Nada coincide" text="Probá con otra palabra. Si creés que falta algo, usá “Reportar un problema” en el menú." icon={<BookOpen size={36} strokeWidth={1.5} />} />}
       {(hits ? ['Resultados'] : sections).map((section) => {
