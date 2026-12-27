@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Inbox, Eye, EyeOff, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Inbox, Eye, EyeOff, X } from 'lucide-react';
 import { mediaUrl } from '../lib/api';
 
 /** Con mouse y teclado: recién ahí conviene enfocar un buscador solo (en el celular abriría el teclado y taparía la pantalla). */
@@ -84,6 +84,7 @@ export const PageHeader = ({ title, subtitle, actions }: { title: ReactNode; sub
 /**
  * Fila que se desliza de costado (solapas, filtros): lleva a la vista la opción elegida y difumina el borde
  * hacia el que quedan más opciones (en el celular no hay barra de desplazamiento que lo muestre).
+ * Con mouse se mueve con la rueda, arrastrando o con las flechas de los costados (ver ScrollRow).
  */
 const useScrollRow = (value: unknown) => {
   const ref = useRef<HTMLDivElement>(null);
@@ -111,38 +112,105 @@ const useScrollRow = (value: unknown) => {
     const offset = active.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
     row.scrollTo({ left: offset - (row.clientWidth - active.offsetWidth) / 2 });
   }, [value]);
+  useEffect(() => {
+    const row = ref.current;
+    if (!row) return;
+    // La rueda mueve la fila; al llegar a la punta sigue de largo y mueve la página.
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      const before = row.scrollLeft;
+      row.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 32 : 1);
+      if (row.scrollLeft !== before) e.preventDefault();
+    };
+    let drag: { x: number; left: number } | null = null;
+    let moved = false;
+    const onMove = (e: PointerEvent) => {
+      if (!drag) return;
+      if (!e.buttons) return onUp();
+      const dx = e.clientX - drag.x;
+      if (!moved && Math.abs(dx) < 6) return;
+      moved = true;
+      row.classList.add('dragging');
+      row.scrollLeft = drag.left - dx;
+    };
+    const onUp = () => {
+      drag = null;
+      row.classList.remove('dragging');
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      // Se borra después del click que dispara el navegador al soltar.
+      setTimeout(() => { moved = false; });
+    };
+    const onDown = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || row.scrollWidth <= row.clientWidth) return;
+      if ((e.target as HTMLElement).closest('input, select, textarea')) return;
+      drag = { x: e.clientX, left: row.scrollLeft };
+      moved = false;
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    };
+    // Soltar después de arrastrar no elige la opción que quedó debajo del mouse.
+    const onClick = (e: MouseEvent) => {
+      if (!moved) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const onDragStart = (e: DragEvent) => e.preventDefault();
+    row.addEventListener('wheel', onWheel, { passive: false });
+    row.addEventListener('pointerdown', onDown);
+    row.addEventListener('click', onClick, true);
+    row.addEventListener('dragstart', onDragStart);
+    return () => {
+      row.removeEventListener('wheel', onWheel);
+      row.removeEventListener('pointerdown', onDown);
+      row.removeEventListener('click', onClick, true);
+      row.removeEventListener('dragstart', onDragStart);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, []);
   return ref;
 };
 
-export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: Array<{ value: T; label: ReactNode }> }) {
+/** Las flechas solo se ven con mouse y cuando quedan opciones de ese lado; con teclado se llega con Tab a cada opción. */
+function ScrollRow({ value, className, children, ...aria }: { value: unknown; className: string; children: ReactNode; role?: string; 'aria-label'?: string }) {
   const row = useScrollRow(value);
+  const move = (side: 1 | -1) => row.current?.scrollBy({ left: side * row.current.clientWidth * 0.7, behavior: 'smooth' });
   return (
-    <div ref={row} className="tabs scroll-row" role="tablist">
+    <div className="scroll-box">
+      <div ref={row} className={`${className} scroll-row`} {...aria}>{children}</div>
+      <button type="button" className="scroll-arrow left" tabIndex={-1} aria-hidden onClick={() => move(-1)}><ChevronLeft size={18} /></button>
+      <button type="button" className="scroll-arrow right" tabIndex={-1} aria-hidden onClick={() => move(1)}><ChevronRight size={18} /></button>
+    </div>
+  );
+}
+
+export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: Array<{ value: T; label: ReactNode }> }) {
+  return (
+    <ScrollRow value={value} className="tabs" role="tablist">
       {items.map((i) => (
         <button type="button" key={i.value} role="tab" aria-selected={value === i.value} className={`tab ${value === i.value ? 'active' : ''}`} onClick={() => onChange(i.value)}>
           {i.label}
         </button>
       ))}
-    </div>
+    </ScrollRow>
   );
 }
 
 /** Filtros que se combinan entre sí, en una fila que se desliza de costado. */
 export function ChipRow({ value, label, children }: { value: unknown; label?: string; children: ReactNode }) {
-  const row = useScrollRow(value);
-  return <div ref={row} className="chips scroll-row" role="group" aria-label={label}>{children}</div>;
+  return <ScrollRow value={value} className="chips" role="group" aria-label={label}>{children}</ScrollRow>;
 }
 
 export function Chips<T extends string | number>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: Array<{ value: T; label: ReactNode }> }) {
-  const row = useScrollRow(value);
   return (
-    <div ref={row} className="chips scroll-row">
+    <ScrollRow value={value} className="chips">
       {items.map((i) => (
         <button type="button" key={String(i.value)} className={`chip ${value === i.value ? 'active' : ''}`} onClick={() => onChange(i.value)}>
           {i.label}
         </button>
       ))}
-    </div>
+    </ScrollRow>
   );
 }
 

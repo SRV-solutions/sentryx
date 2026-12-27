@@ -405,6 +405,17 @@ svg { flex-shrink: 0; }
   -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
   mask-image: linear-gradient(to right, transparent, #000 var(--fade-left), #000 calc(100% - var(--fade-right)), transparent);
 }
+.scroll-box { position: relative; min-width: 0; max-width: 100%; }
+.scroll-row.dragging, .scroll-row.dragging * { cursor: grabbing; user-select: none; }
+.scroll-arrow { display: none; position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text); box-shadow: var(--shadow); cursor: pointer; align-items: center; justify-content: center; }
+.scroll-arrow:hover { border-color: var(--primary); color: var(--primary); }
+.scroll-arrow.left { left: 4px; }
+.scroll-arrow.right { right: 4px; }
+@media (hover: hover) and (pointer: fine) {
+  .scroll-row[data-more-left] { --fade-left: 56px; }
+  .scroll-row[data-more-right] { --fade-right: 56px; }
+  .scroll-row[data-more-left] ~ .scroll-arrow.left, .scroll-row[data-more-right] ~ .scroll-arrow.right { display: flex; }
+}
 /* Botones chicos dentro de una etiqueta o un mensaje: se agranda la zona que responde al dedo, no el dibujo. */
 .tap, a.row.small.muted { position: relative; }
 .tap::after, a.row.small.muted::after { content: ''; position: absolute; inset: -10px; }
