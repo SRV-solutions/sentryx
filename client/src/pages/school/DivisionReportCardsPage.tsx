@@ -10,7 +10,7 @@ import type { ReportCard } from '../../school/types';
 export default function DivisionReportCardsPage() {
   const divisionId = Number(useParams().divisionId);
   const navigate = useNavigate();
-  const q = useQuery({ queryKey: ['division-report-cards', divisionId], queryFn: () => apiGet<{ division: { id: number; name: string }; items: ReportCard[] }>(`/school/grades/report-cards/division/${divisionId}`) });
+  const q = useQuery({ queryKey: ['division-report-cards', divisionId], queryFn: () => apiGet<{ division: { id: number; name: string }; year: { year: number; isCurrent: boolean } | null; items: ReportCard[] }>(`/school/grades/report-cards/division/${divisionId}`) });
   return (
     <div className="stack-lg">
       <div className="row-between wrap no-print" style={{ gap: 12 }}>
@@ -21,7 +21,7 @@ export default function DivisionReportCardsPage() {
       </div>
       {q.data && (
         <div className="no-print">
-          <h1 className="h1" style={{ margin: 0 }}>Boletines de {q.data.division.name}</h1>
+          <h1 className="h1" style={{ margin: 0 }}>Boletines de {q.data.division.name}{q.data.year && !q.data.year.isCurrent ? ` · ${q.data.year.year}` : ''}</h1>
           <p className="small muted" style={{ margin: '4px 0 0' }}>{q.data.items.length} boletines, con todos los períodos cargados (también los que todavía no publicaste a las familias). Cada alumno sale en hoja aparte.</p>
         </div>
       )}

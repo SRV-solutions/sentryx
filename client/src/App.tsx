@@ -34,6 +34,7 @@ const StatsPage = lazy(() => import('./pages/school/StatsPage'));
 const HelpPage = lazy(() => import('./pages/school/HelpPage'));
 const AdminPage = lazy(() => import('./pages/school/AdminPage'));
 const ReportCardPrintPage = lazy(() => import('./pages/school/ReportCardPrintPage'));
+const ReportCardArchivePage = lazy(() => import('./pages/school/ReportCardArchivePage'));
 const DivisionReportCardsPage = lazy(() => import('./pages/school/DivisionReportCardsPage'));
 const IndicatorSheetPage = lazy(() => import('./pages/school/IndicatorSheetPage'));
 const PoePage = lazy(() => import('./pages/school/PoePage'));
@@ -187,6 +188,7 @@ export default function App() {
             <Route path="/familia/:id" element={<StudentPage />} />
             <Route path="/mi-perfil" element={<MyStudentProfile />} />
             <Route path="/boletin/:id" element={<ReportCardPrintPage />} />
+            <Route path="/boletines" element={<Need perm={[Entity.GRADES, Action.READ]}><ReportCardArchivePage /></Need>} />
             <Route path="/boletines/curso/:divisionId" element={<Need perm={[Entity.GRADES, Action.READ]}><DivisionReportCardsPage /></Need>} />
             <Route path="/alumnos" element={<Need perm={[Entity.USERS, Action.READ]}><StudentsPage /></Need>} />
             <Route path="/alumnos/:id" element={<Need perm={[Entity.USERS, Action.READ]}><StudentPage /></Need>} />

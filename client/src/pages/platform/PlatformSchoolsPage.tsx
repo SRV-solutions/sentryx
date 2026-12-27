@@ -9,7 +9,7 @@ import { CredentialsSheet, type Credential } from '../../school/CredentialsSheet
 import type { LevelType } from '../../school/types';
 import { SchoolContractsSheet } from './SchoolContracts';
 import { DemoAccountsSheet, LegalRepAccessSheet, NewDemoSchoolSheet, type DemoAccounts } from './DemoSchools';
-import { ReportImportSheet } from './ReportImportSheet';
+import { DataImportSheet } from './DataImportSheet';
 import { periodLabel, termsLabel, type ContractCharge } from '../../school/contracts';
 
 interface SchoolRow {
@@ -248,7 +248,7 @@ export default function PlatformSchoolsPage() {
               <button className="btn btn-sm btn-ghost" onClick={() => setAccessOf(s)} disabled={!s.active}><Send size={14} /> Dar acceso</button>
               {s.isDemo && <button className="btn btn-sm btn-ghost" disabled={demoPassword.isPending} onClick={() => window.confirm('Se genera una contraseña nueva para todos los usuarios demo de este colegio y la anterior deja de servir. ¿Seguimos?') && demoPassword.mutate(s)}><KeyRound size={14} /> Nueva clave demo</button>}
               <button className="btn btn-sm btn-ghost" onClick={() => setContractsOf(s)}><Handshake size={14} /> Acuerdo y topes</button>
-              <button className="btn btn-sm btn-ghost" onClick={() => setImportingTo(s)} disabled={!s.active}><FileUp size={14} /> Importar boletines</button>
+              <button className="btn btn-sm btn-ghost" onClick={() => setImportingTo(s)} disabled={!s.active}><FileUp size={14} /> Importar datos</button>
               <button className="btn btn-sm btn-ghost" disabled={outbound.isPending} onClick={() => toggleOutbound(s)}>{s.outboundPaused ? <><MailCheck size={14} /> Activar envíos</> : <><MailX size={14} /> Pausar envíos</>}</button>
               <button className="btn btn-sm btn-ghost" onClick={() => toggle.mutate(s)}>{s.active ? 'Suspender' : 'Reactivar'}</button>
               {!s.active && <button className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }} onClick={() => setDeleting(s)}><Trash2 size={14} /> Eliminar</button>}
@@ -269,7 +269,7 @@ export default function PlatformSchoolsPage() {
       )}
       {deleting && <DeleteSchoolSheet school={deleting} onClose={() => setDeleting(null)} />}
       {contractsOf && <SchoolContractsSheet school={contractsOf} onClose={() => setContractsOf(null)} />}
-      {importingTo && <ReportImportSheet school={importingTo} onClose={() => setImportingTo(null)} />}
+      {importingTo && <DataImportSheet school={importingTo} onClose={() => setImportingTo(null)} />}
       {creatingDemo && <NewDemoSchoolSheet onClose={() => setCreatingDemo(false)} onCreated={(d) => (setCreatingDemo(false), toast(`Colegio demo "${d.schoolName}" creado`), setDemoAccounts(d))} />}
       <DemoAccountsSheet data={demoAccounts} onClose={() => setDemoAccounts(null)} />
       {accessOf && <LegalRepAccessSheet school={accessOf} onClose={() => setAccessOf(null)} onDone={(c) => (setAccessOf(null), setCreds(c))} />}

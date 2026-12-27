@@ -55,7 +55,7 @@ const CreateNextYearCard = ({ currentYear }: { currentYear: number }) => {
   const qc = useQueryClient();
   const toast = useToast();
   const next = currentYear + 1;
-  const [form, setForm] = useState({ startDate: `${next}-03-01`, endDate: `${next}-12-20`, copyAssignments: true });
+  const [form, setForm] = useState({ startDate: `${next}-03-01`, endDate: `${next}-12-20`, copyAssignments: false });
   const create = useMutation({
     mutationFn: () => apiSend<{ divisionsCopied: number }>('POST', '/school/years', { year: next, ...form, makeCurrent: false, copyDivisionsFromCurrent: true }),
     onSuccess: (r) => (toast(`Ciclo ${next} creado con ${r.divisionsCopied} cursos`), qc.invalidateQueries({ queryKey: ['structure'] })),
@@ -70,7 +70,7 @@ const CreateNextYearCard = ({ currentYear }: { currentYear: number }) => {
           <Field label="Inicio de clases"><input className="input" type="date" required value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></Field>
           <Field label="Fin de clases"><input className="input" type="date" required value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></Field>
         </div>
-        <label className="row small"><input type="checkbox" checked={form.copyAssignments} onChange={(e) => setForm({ ...form, copyAssignments: e.target.checked })} /> Copiar también qué docente da cada materia</label>
+        <label className="row small"><input type="checkbox" checked={form.copyAssignments} onChange={(e) => setForm({ ...form, copyAssignments: e.target.checked })} /> Copiar también qué docente da cada materia (dejalo sin tildar si cambian de curso)</label>
         <button className="btn btn-accent" style={{ alignSelf: 'flex-start' }} disabled={create.isPending}>{create.isPending ? 'Creando…' : `Crear ciclo ${next}`}</button>
       </form>
     </Card>

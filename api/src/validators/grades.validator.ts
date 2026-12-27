@@ -122,3 +122,7 @@ export const saveReportData = {
 
 /** GET /report-cards/division/:id */
 export const getDivisionReportCards = { params: idParam };
+
+/** GET /report-cards/archive: sin yearId, el ciclo actual. */
+export const reportCardArchiveQuery = z.object({ yearId: z.coerce.number().int().positive().optional() });
+export const getReportCardArchive = { query: reportCardArchiveQuery };

@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { ReportIndicator, Grade, GradingPeriod, Subject, Level, Division, Enrollment, Student, TeachingAssignment, ReportCardPublication, StudentGuardian, AcademicYear, sequelize } from '../models';
 import { asyncHandler, notFound, forbidden, badRequest } from '../lib/http';
-import { assertDivision, teaches, assertStudentAccess, divisionWhere, SchoolSession } from '../services/schoolSession';
+import { assertDivision, teaches, assertStudentAccess, canSeePastDivision, divisionWhere, SchoolSession } from '../services/schoolSession';
 import { normalizeEntry, isEmpty, completionFor, isAtRisk } from '../services/grades';
 import { buildReportCard, indicatorsForDivision, templateFor } from '../services/reportCards';
 import { canEditReportData, canWriteAttitudinal } from './reportCards.controller';
@@ -172,10 +172,14 @@ export const saveGradeSheet = asyncHandler(async (req, res) => {
 export const getReportCard = asyncHandler(async (req, res) => {
     const session = req.schoolSession!;
     const studentId = Number(req.params.id);
-    const { asGuardian } = await assertStudentAccess(session, studentId);
-    if (!asGuardian && !session.can(Entity.GRADES, Action.READ) && !session.can(Entity.GRADES, Action.UPDATE)) throw forbidden();
     // ?yearId= permite ver boletines de ciclos anteriores (el alumno conserva su historial al pasar de grado).
     const { yearId } = req.query as unknown as { yearId?: number };
+    // La conducción de un nivel ve los boletines de quienes pasaron por él, aunque ya hayan egresado o cambiado de nivel.
+    const pastCourse = yearId && session.isStaff && session.can(Entity.GRADES, Action.READ) && !session.childIds.includes(studentId)
+      ? ((await Enrollment.findOne({ where: { studentId, academicYearId: yearId }, include: [{ model: Division, where: { schoolId: session.schoolId }, attributes: ['id', 'levelId', 'academicYearId'] }] })) as (Enrollment & { Division?: Division }) | null)?.Division
+      : null;
+    const { asGuardian } = pastCourse && canSeePastDivision(session, pastCourse) ? { asGuardian: false } : await assertStudentAccess(session, studentId);
+    if (!asGuardian && !session.can(Entity.GRADES, Action.READ) && !session.can(Entity.GRADES, Action.UPDATE)) throw forbidden();
     const year = yearId ? await AcademicYear.findOne({ where: { id: yearId, schoolId: session.schoolId }, attributes: ['id', 'year'] }) : null;
     if (yearId && !year) throw notFound('Ese ciclo lectivo no existe.');
     const academicYearId = year?.id ?? session.academicYearId;

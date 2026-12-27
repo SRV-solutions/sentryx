@@ -233,6 +233,13 @@ export const narrowToLevel = (session: SchoolSession, levelId: number | null): S
 export const canSeeDivision = (session: SchoolSession, divisionId: number) =>
   session.scope.all || session.scope.divisionIds.includes(divisionId);
 
+/**
+ * Cursos de ciclos anteriores: el alcance de la sesión solo tiene los del actual, así que se mide por el nivel a cargo.
+ * Un docente no conserva acceso a los cursos que tuvo otros años.
+ */
+export const canSeePastDivision = (session: SchoolSession, division: { academicYearId?: number | null; levelId?: number | null }) =>
+  division.academicYearId !== session.academicYearId && (session.scope.all || (!!division.levelId && session.scope.levelIds.includes(division.levelId)));
+
 export const assertDivision = (session: SchoolSession, divisionId: number) => {
   if (!canSeeDivision(session, divisionId)) throw forbidden('Esa división está fuera de tu alcance.');
 };

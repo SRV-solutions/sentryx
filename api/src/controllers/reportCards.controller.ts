@@ -1,14 +1,14 @@
 /** Boletín configurable: diseño por nivel, criterios por área, su carga y la impresión del curso entero. */
 import { z } from 'zod';
 import { Op } from 'sequelize';
-import { Division, Enrollment, GradingPeriod, IndicatorGrade, Level, ReportCardTemplate, ReportIndicator, Student, StudentReportData, Subject, TeachingAssignment, ReportCardPublication, sequelize } from '../models';
+import { AcademicYear, Division, Enrollment, GradingPeriod, IndicatorGrade, Level, ReportCardTemplate, ReportIndicator, Student, StudentReportData, Subject, TeachingAssignment, ReportCardPublication, sequelize } from '../models';
 import { asyncHandler, notFound, forbidden, badRequest } from '../lib/http';
-import { assertDivision, assertStudentAccess, studentDivisionId, teaches, SchoolSession } from '../services/schoolSession';
+import { assertDivision, assertStudentAccess, canSeeDivision, canSeePastDivision, studentDivisionId, teaches, SchoolSession } from '../services/schoolSession';
 import { normalizeEntry } from '../services/grades';
 import { REPORT_CARD_PRESETS, buildReportCards, indicatorsForDivision, reportDataKeys, templateFor } from '../services/reportCards';
 import { audit } from '../services/audit';
 import { Entity, Action } from '../constants/permissions';
-import { indicatorSaveBody, indicatorSheetQuery, saveIndicators as saveIndicatorsSchema, saveReportData as saveReportDataSchema, reportCardConfig } from '../validators/grades.validator';
+import { indicatorSaveBody, indicatorSheetQuery, saveIndicators as saveIndicatorsSchema, saveReportData as saveReportDataSchema, reportCardArchiveQuery, reportCardConfig } from '../validators/grades.validator';
 
 const inScope = (session: SchoolSession, divisionId: number) => session.scope.all || session.scope.divisionIds.includes(divisionId);
 
@@ -253,16 +253,50 @@ export const saveReportData = asyncHandler(async (req, res) => {
 
 // ======================= IMPRESIÓN DEL CURSO =======================
 
+/** Quienes terminaron un ciclo anterior en el curso, aunque ya no estén en el colegio. */
+const COURSED: Array<'ACTIVE' | 'COMPLETED'> = ['ACTIVE', 'COMPLETED'];
+
+/** Cursos de todos los ciclos con sus alumnos, para buscar un boletín de cualquier año. */
+// GET /report-cards/archive?yearId=
+export const getReportCardArchive = asyncHandler(async (req, res) => {
+  const session = req.schoolSession!;
+  const { yearId } = req.query as unknown as z.infer<typeof reportCardArchiveQuery>;
+  const years = await AcademicYear.findAll({ where: { schoolId: session.schoolId }, attributes: ['id', 'year', 'isCurrent'], order: [['year', 'DESC']] });
+  const year = yearId ? years.find((y) => y.id === yearId) : years.find((y) => y.id === session.academicYearId) ?? years[0];
+  if (yearId && !year) throw notFound('Ese ciclo lectivo no existe.');
+  const isCurrent = year?.id === session.academicYearId;
+  const divisions = year
+    ? ((await Division.findAll({ where: { schoolId: session.schoolId, academicYearId: year.id }, attributes: ['id', 'name', 'gradeYear', 'levelId', 'academicYearId'], include: [{ model: Level, attributes: ['name'] }], order: [['levelId', 'ASC'], ['gradeYear', 'ASC'], ['name', 'ASC']] })) as Array<Division & { Level?: Level }>).filter((d) =>
+        isCurrent ? canSeeDivision(session, d.id) : canSeePastDivision(session, d)
+      )
+    : [];
+  const enrollments = divisions.length
+    ? ((await Enrollment.findAll({
+        where: { divisionId: divisions.map((d) => d.id), status: isCurrent ? 'ACTIVE' : COURSED },
+        attributes: ['divisionId'],
+        include: [{ model: Student, attributes: ['id', 'firstName', 'lastName', 'dni', 'active'], where: isCurrent ? { active: true } : {}, required: true }],
+        order: [[Student, 'lastName', 'ASC'], [Student, 'firstName', 'ASC']],
+      })) as Array<Enrollment & { Student?: Student }>)
+    : [];
+  res.json({
+    years,
+    yearId: year?.id ?? null,
+    divisions: divisions.map((d) => ({ id: d.id, name: d.name, level: d.Level?.name ?? '', students: enrollments.filter((e) => e.divisionId === d.id).map((e) => e.Student) })),
+  });
+});
+
 /** Boletines de todos los alumnos de un curso, para imprimirlos de una vez. */
 // GET /report-cards/division/:id
 export const getDivisionReportCards = asyncHandler(async (req, res) => {
   const session = req.schoolSession!;
   const divisionId = Number(req.params.id);
-  assertDivision(session, divisionId);
-  const division = await Division.findOne({ where: { id: divisionId, schoolId: session.schoolId }, attributes: ['id', 'name'] });
+  const division = await Division.findOne({ where: { id: divisionId, schoolId: session.schoolId }, attributes: ['id', 'name', 'levelId', 'academicYearId'] });
   if (!division) throw notFound('Ese curso no existe.');
+  const past = canSeePastDivision(session, division);
+  if (!past) assertDivision(session, divisionId);
   const studentIds = (
-    await Enrollment.findAll({ where: { divisionId, status: 'ACTIVE' }, attributes: ['studentId'], include: [{ model: Student, attributes: [], where: { active: true } }], raw: true })
+    await Enrollment.findAll({ where: past ? { divisionId, status: COURSED } : { divisionId, status: 'ACTIVE' }, attributes: ['studentId'], include: [{ model: Student, attributes: [], where: past ? {} : { active: true }, required: true }], raw: true })
   ).map((e) => e.studentId as number);
-  res.json({ division: { id: division.id, name: division.name }, items: await buildReportCards({ divisionId, studentIds, onlyPublished: false }) });
+  const year = await AcademicYear.findByPk(division.academicYearId as number, { attributes: ['id', 'year', 'isCurrent'] });
+  res.json({ division: { id: division.id, name: division.name }, year, items: await buildReportCards({ divisionId, studentIds, onlyPublished: false }) });
 });

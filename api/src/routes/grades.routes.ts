@@ -24,6 +24,7 @@ router.put('/template/:id/indicators', authorize(Entity.REPORT_CARDS, Action.UPD
 router.get('/indicators/sheet', requireStaff, validate(GradesValidator.getIndicatorSheet), ReportCardsController.getIndicatorSheet);
 router.put('/indicators/sheet', authorize(Entity.GRADES, Action.UPDATE), validate(GradesValidator.saveIndicatorSheet), ReportCardsController.saveIndicatorSheet);
 router.put('/report-data/:id', requireStaff, validate(GradesValidator.saveReportData), ReportCardsController.saveReportData);
+router.get('/report-cards/archive', authorize(Entity.GRADES, Action.READ), validate(GradesValidator.getReportCardArchive), ReportCardsController.getReportCardArchive);
 router.get('/report-cards/division/:id', authorize(Entity.GRADES, Action.READ), validate(GradesValidator.getDivisionReportCards), ReportCardsController.getDivisionReportCards);
 
 export default router;
