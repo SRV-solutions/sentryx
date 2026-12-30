@@ -38,7 +38,7 @@ export default function PeoplePage() {
   const [q, setQ] = useState(params.get('q') ?? '');
   const [divisionId, setDivisionId] = useState<number | ''>('');
   const [role, setRole] = useState<SchoolRole | ''>('');
-  const [status, setStatus] = useState<'all' | 'never' | 'pending'>('all');
+  const [status, setStatus] = useState<'all' | 'never' | 'pending' | 'unlinked'>('all');
   const [page, setPage] = useState(1);
   const search = useDebounced(q);
   const manage = can(Entity.USERS, Action.UPDATE);
@@ -57,7 +57,10 @@ export default function PeoplePage() {
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === type ? keepPreviousData(prev) : undefined),
   });
 
-  const setType = (t: 'families' | 'staff') => setParams(t === 'staff' ? { tipo: 'personal' } : {}, { replace: true });
+  const setType = (t: 'families' | 'staff') => {
+    if (status === 'unlinked') setStatus('all');
+    setParams(t === 'staff' ? { tipo: 'personal' } : {}, { replace: true });
+  };
   const total = list.data?.pagination.totalItems ?? 0;
 
   return (
@@ -96,6 +99,7 @@ export default function PeoplePage() {
             <option value="all">Todas las cuentas</option>
             <option value="never">Nunca ingresaron</option>
             <option value="pending">Con contraseña temporal</option>
+            {type === 'staff' && <option value="unlinked">Desvinculados</option>}
           </select>
         )}
       </div>

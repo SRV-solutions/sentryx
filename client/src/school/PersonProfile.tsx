@@ -1,13 +1,14 @@
 import { FormEvent, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Mail, Phone, IdCard, Pencil, BookOpen, Baby, ShieldCheck, Clock, MessageCircle, ChevronRight, CalendarClock } from 'lucide-react';
+import { KeyRound, Mail, Phone, IdCard, Pencil, BookOpen, Baby, ShieldCheck, Clock, MessageCircle, ChevronRight, CalendarClock, Trash2 } from 'lucide-react';
 import { apiGet, apiSend } from '../lib/api';
 import { Avatar, Badge, Card, ErrorBox, Field, Sheet, Skeleton, timeAgo, useToast, fmtDate } from '../ui';
 import { CredentialsSheet, type Credential } from './CredentialsSheet';
 import type { SchoolRole } from './types';
 import { useSchool } from './SchoolContext';
 import { Entity, Action } from './permissions';
+import { useAuth } from '../context/AuthContext';
 import { ScheduleView } from './ScheduleView';
 import type { StaffPosition } from './staffRecords';
 
@@ -23,6 +24,10 @@ export interface PersonDetail {
   isStudent: boolean;
   studentId: number | null;
   accessActive: boolean;
+  /** Se fue del colegio (personal desvinculado). */
+  unlinkedAt: string | null;
+  /** Cursos de este ciclo donde es docente a cargo. */
+  homeroom: string[];
   children: Array<{ id: number; firstName: string; lastName?: string; relationship: string; isPrimary?: boolean; canPickUp?: boolean; division?: { id: number; name: string; level: string } | null }>;
   teaching: Array<{ division: { id: number; name: string; level?: string }; subject: { id: number; name: string } }>;
   contact: { email: string | null; phone: string | null; dni: string | null } | null;
@@ -56,6 +61,7 @@ const AccessToggle = ({ p }: { p: PersonDetail }) => {
     },
     onError: (e: Error) => toast(e.message, true),
   });
+  if (p.unlinkedAt) return null;
   if (!p.accessActive) return <button className="btn btn-sm btn-ghost" onClick={() => m.mutate(true)} disabled={m.isPending}>Reactivar acceso</button>;
   return (
     <>
@@ -73,6 +79,108 @@ const AccessToggle = ({ p }: { p: PersonDetail }) => {
         </div>
       </Sheet>
     </>
+  );
+};
+
+const refreshPerson = (qc: ReturnType<typeof useQueryClient>, id: number) => {
+  for (const key of [['person', id], ['people'], ['staff'], ['staff-records'], ['billing']]) qc.invalidateQueries({ queryKey: key });
+};
+
+/** Desvincular del colegio a quien se va (o volver a vincularlo). Solo personal: las familias se desvinculan por alumno. */
+const UnlinkButton = ({ p }: { p: PersonDetail }) => {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [confirm, setConfirm] = useState(false);
+  const m = useMutation({
+    mutationFn: (action: 'unlink' | 'relink') => apiSend('POST', `/school/people/${p.id}/${action}`, {}),
+    onSuccess: (_r, action) => {
+      setConfirm(false);
+      toast(action === 'unlink' ? `${p.firstName} ${p.lastName} ya no figura en este colegio` : 'Vuelve a figurar en el colegio, con los roles que tenía');
+      refreshPerson(qc, p.id);
+    },
+    onError: (e: Error) => toast(e.message, true),
+  });
+  if (!p.roles.length) return null;
+  if (p.unlinkedAt) return <button className="btn btn-sm btn-ghost" disabled={m.isPending} onClick={() => m.mutate('relink')}>Volver a vincular</button>;
+  const pending = [...p.teaching.map((t) => `${t.subject.name} en ${t.division.name}`), ...p.homeroom.map((d) => `Docente a cargo de ${d}`)];
+  return (
+    <>
+      <button className="btn btn-sm btn-ghost" onClick={() => setConfirm(true)}>Desvincular del colegio</button>
+      <Sheet open={confirm} onClose={() => setConfirm(false)} title="Desvincular del colegio">
+        <div className="stack">
+          <p className="small"><b>{p.firstName} {p.lastName}</b> deja de trabajar en este colegio: no puede entrar como personal y sale de las listas.</p>
+          <p className="small">Lo que cargó queda guardado. Si trabaja en otro colegio, ahí no cambia nada.{p.isGuardian ? ' Sigue entrando como familia de sus hijos.' : ''}</p>
+          {pending.length > 0 && (
+            <div className="alert alert-warn small" style={{ display: 'block' }}>
+              <b>Tiene a cargo:</b>
+              <ul style={{ margin: '4px 0', paddingLeft: 18 }}>{pending.map((x) => <li key={x}>{x}</li>)}</ul>
+              Quedan a su nombre hasta que asignes a otra persona.
+            </div>
+          )}
+          <p className="xs muted">Si vuelve, lo encontrás en Personas → Personal → Desvinculados.{p.isGuardian ? '' : ' Este mes se cobra igual; deja de cobrarse desde el mes siguiente.'}</p>
+          <div className="row">
+            <button className="btn btn-ghost grow" onClick={() => setConfirm(false)}>Cancelar</button>
+            <button className="btn btn-danger grow" disabled={m.isPending} onClick={() => m.mutate('unlink')}>Desvincular</button>
+          </div>
+        </div>
+      </Sheet>
+    </>
+  );
+};
+
+interface DeletionSummary { lastName: string; mode: 'DELETE' | 'ANONYMIZE'; schools: Array<{ id: number; name: string }> }
+
+/** Eliminar la cuenta de todo Sentryx. Solo superadmin. */
+const DeleteUserButton = ({ p }: { p: PersonDetail }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }} onClick={() => setOpen(true)}><Trash2 size={14} /> Eliminar usuario</button>
+      {open && <DeleteUserSheet p={p} onClose={() => setOpen(false)} />}
+    </div>
+  );
+};
+
+const DeleteUserSheet = ({ p, onClose }: { p: PersonDetail; onClose: () => void }) => {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [confirm, setConfirm] = useState('');
+  const summary = useQuery({ queryKey: ['user-deletion', p.id], queryFn: () => apiGet<DeletionSummary>(`/platform/users/${p.id}/deletion`), gcTime: 0, staleTime: 0, retry: false });
+  const d = summary.data;
+  const remove = useMutation({
+    mutationFn: () => apiSend('DELETE', `/platform/users/${p.id}`, { confirm, mode: d!.mode }),
+    onSuccess: () => {
+      toast('Usuario eliminado');
+      onClose();
+      navigate('/personas?tipo=personal', { replace: true });
+      qc.removeQueries({ queryKey: ['person', p.id] });
+      for (const key of [['people'], ['staff'], ['staff-records'], ['billing'], ['student']]) qc.invalidateQueries({ queryKey: key });
+    },
+    onError: (e: Error) => (toast(e.message, true), summary.refetch()),
+  });
+  return (
+    <Sheet open onClose={onClose} title="Eliminar usuario">
+      {summary.isLoading && <Skeleton count={2} h={60} />}
+      {summary.error && <ErrorBox error={summary.error} />}
+      {d && (
+        <form className="stack" onSubmit={(e) => (e.preventDefault(), remove.mutate())}>
+          <p className="small"><b>{p.firstName} {p.lastName}</b> se elimina de todo Sentryx, no solo de este colegio. <b>No se puede deshacer.</b></p>
+          {d.schools.length > 0 && <p className="small">Figura en: {d.schools.map((s) => s.name).join(', ')}.</p>}
+          <div className="alert alert-warn small">
+            {d.mode === 'DELETE'
+              ? 'Nunca se usó y no tiene historial: se borra del todo.'
+              : 'Tiene historial: se borran su acceso, email, DNI, teléfono y foto. Lo que cargó queda guardado con su nombre.'}
+          </div>
+          {!p.unlinkedAt && p.isStaff && <p className="xs muted">Si solo dejó este colegio, usá «Desvincular del colegio».</p>}
+          <Field label={`Para confirmar, escribí el apellido: ${d.lastName}`}><input className="input" autoComplete="off" value={confirm} onChange={(e) => setConfirm(e.target.value)} /></Field>
+          <div className="row">
+            <button type="button" className="btn btn-ghost grow" onClick={onClose}>Cancelar</button>
+            <button className="btn btn-danger grow" disabled={remove.isPending || confirm.trim().toLowerCase() !== d.lastName.trim().toLowerCase()}>{remove.isPending ? 'Eliminando…' : 'Eliminar'}</button>
+          </div>
+        </form>
+      )}
+    </Sheet>
   );
 };
 
@@ -195,6 +303,7 @@ export const ResetPasswordButton = ({ userId, name, block, onDone }: { userId: n
  */
 export const PersonProfile = ({ userId, onNavigate }: { userId: number; onNavigate?: () => void }) => {
   const q = usePerson(userId);
+  const { isSuperAdmin } = useAuth();
   const [editing, setEditing] = useState(false);
   if (q.isLoading) return <Skeleton count={3} h={80} />;
   if (q.error) return <ErrorBox error={q.error} retry={() => q.refetch()} />;
@@ -212,7 +321,7 @@ export const PersonProfile = ({ userId, onNavigate }: { userId: number; onNaviga
           <h2 className="h2">{name}</h2>
           <div className="row wrap" style={{ justifyContent: 'center', gap: 6 }}>
             {roleSummary(p).map((r) => <Badge key={r} tone="info">{r}</Badge>)}
-            {!p.accessActive && <Badge tone="danger">Acceso desactivado</Badge>}
+            {p.unlinkedAt ? <Badge tone="danger">Desvinculado el {fmtDate(p.unlinkedAt, { day: 'numeric', month: 'short', year: 'numeric' })}</Badge> : !p.accessActive && <Badge tone="danger">Acceso desactivado</Badge>}
             {status && p.accessActive && p.visibility !== 'self' && <Badge tone={status.tone}>{status.text}</Badge>}
           </div>
           {p.biography && <p className="small muted" style={{ maxWidth: 460, whiteSpace: 'pre-wrap' }}>{p.biography}</p>}
@@ -288,11 +397,13 @@ export const PersonProfile = ({ userId, onNavigate }: { userId: number; onNaviga
               <div className="row wrap">
                 {p.accessActive && <ResetPasswordButton userId={p.id} name={name} />}
                 <AccessToggle p={p} />
+                <UnlinkButton p={p} />
                 {!p.contact && <button className="btn btn-sm btn-ghost" onClick={() => setEditing(true)}><Pencil size={14} /> Editar datos</button>}
               </div>
             ) : (
               <p className="xs muted">Solo una autoridad de mayor jerarquía puede blanquear esta cuenta.</p>
             )}
+            {isSuperAdmin && <DeleteUserButton p={p} />}
           </div>
         </Card>
       )}

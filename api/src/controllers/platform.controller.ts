@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { deletionSummary, deleteSchoolPermanently } from '../services/schoolDeletion';
+import { deleteUser, userDeletionSummary } from '../services/userDeletion';
 import { PLAN_CATALOG, DEFAULT_PLAN } from '../constants/plans';
 import { QueryTypes } from 'sequelize';
 import { Op } from 'sequelize';
@@ -387,6 +388,17 @@ export const getDeletionSummary = asyncHandler(async (req, res) => {
 export const deleteSchool = asyncHandler(async (req, res) => {
   const result = await deleteSchoolPermanently({ schoolId: Number(req.params.id), confirmSlug: (req.body as { confirm: string }).confirm, deletedById: req.user!.id });
   res.json(result);
+});
+
+// GET /users/:id/deletion
+export const getUserDeletion = asyncHandler(async (req, res) => {
+  res.json(await userDeletionSummary(Number(req.params.id), req.user!.id));
+});
+
+// DELETE /users/:id
+export const deleteUserAccount = asyncHandler(async (req, res) => {
+  const { confirm, mode } = req.body as { confirm: string; mode: 'DELETE' | 'ANONYMIZE' };
+  res.json(await deleteUser({ userId: Number(req.params.id), actorId: req.user!.id, confirm, expectedMode: mode }));
 });
 
 // ---------- Equipo Sentryx (superadmins) ----------

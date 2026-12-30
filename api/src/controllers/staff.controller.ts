@@ -97,7 +97,7 @@ export const updateStaffRole = asyncHandler(async (req, res) => {
     if (!others) throw badRequest('Es la única Representante Legal activa: primero asigná a otra persona.');
   }
   const before = userRole.toJSON();
-  await userRole.update(req.body);
+  await userRole.update({ ...req.body, ...(req.body.active ? { unlinkedAt: null } : {}) });
   await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'UserRole', entityId: userRole.id, action: 'update', before, after: userRole.toJSON() });
   invalidateSchoolSession(userRole.userId as number);
   touchAccess(session.schoolId, [userRole.userId as number]);

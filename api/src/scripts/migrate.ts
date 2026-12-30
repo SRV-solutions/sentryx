@@ -673,6 +673,13 @@ const migrations: Array<{
       await index(`CREATE UNIQUE INDEX IF NOT EXISTS "report_card_template_level" ON "ReportCardTemplate" ("levelId") WHERE "academicYearId" IS NULL`);
     },
   },
+  {
+    // Desvincular del colegio a quien se va: sale de las listas y se puede volver a vincular.
+    name: "2026-12-30-staff-unlink",
+    up: async (qi) => {
+      await addColumnIfMissing(qi, "UserRole", "unlinkedAt", { type: DataTypes.DATE, allowNull: true });
+    },
+  },
 ];
 
 const run = async () => {

@@ -4,6 +4,7 @@ import { Op, QueryTypes } from 'sequelize';
 import { Thread, ThreadParticipant, ThreadMessage, Student, User, UserRole, Announcement, sequelize } from '../models';
 import { asyncHandler, notFound, forbidden, badRequest } from '../lib/http';
 import { assertStudentAccess, SchoolSession } from '../services/schoolSession';
+import { withSchoolAccess } from '../services/access';
 import { NON_STAFF_ROLES } from '../constants/school';
 import { roleLabel } from '../services/roleRegistry';
 import { contactsForGuardian, contactsForStudent, guardiansOf } from '../services/audience';
@@ -149,6 +150,10 @@ export const postMessage = asyncHandler(async (req, res) => {
     const p = await participantOf(session, Number(req.params.id));
     const thread = p.Thread!;
     if (thread.closedAt) throw badRequest('La conversación está cerrada.');
+    // Quien ya no tiene acceso al colegio (ej: un docente que se fue) no recibe más mensajes ni avisos.
+    const participants = (await ThreadParticipant.findAll({ where: { threadId: thread.id, userId: { [Op.ne]: session.userId } }, attributes: ['userId'], raw: true })).map((x) => x.userId as number);
+    const others = await withSchoolAccess(session.schoolId, participants);
+    if (participants.length && !others.length) throw badRequest('La otra persona ya no tiene acceso a este colegio y no recibiría el mensaje. Empezá una conversación nueva con otra persona.');
     const attachments = await toAttachments(session, req.body.attachments);
     const message = await sequelize.transaction(async (transaction) => {
       const m = await ThreadMessage.create({ threadId: thread.id, senderId: session.userId, body: req.body.body, attachments }, { transaction });
@@ -156,7 +161,6 @@ export const postMessage = asyncHandler(async (req, res) => {
       await p.update({ lastReadAt: new Date() }, { transaction });
       return m;
     });
-    const others = (await ThreadParticipant.findAll({ where: { threadId: thread.id, userId: { [Op.ne]: session.userId } }, attributes: ['userId'], raw: true })).map((x) => x.userId as number);
     const payload = { threadId: thread.id, message: { ...message.toJSON(), attachments: await signAttachments(message.attachments) } };
     emitToUsers([...others, session.userId], 'thread_message', payload);
     const sender = await User.findByPk(session.userId, { attributes: ['firstName', 'lastName'] });

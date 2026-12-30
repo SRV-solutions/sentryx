@@ -23,6 +23,9 @@ router.post('/schools', authorize(Entity.SCHOOLS, Action.CREATE), validate(Platf
 router.patch('/schools/:id', authorize(Entity.SCHOOLS, Action.UPDATE), validate(PlatformValidator.updateSchool), PlatformController.updateSchool);
 router.get('/schools/:id/deletion', authorize(Entity.SCHOOLS, Action.DELETE), validate(PlatformValidator.deletionSummary), PlatformController.getDeletionSummary);
 router.delete('/schools/:id', authorize(Entity.SCHOOLS, Action.DELETE), validate(PlatformValidator.deleteSchool), PlatformController.deleteSchool);
+// Eliminar un usuario de todo Sentryx: mismo permiso que eliminar colegios (solo superadmin).
+router.get('/users/:id/deletion', authorize(Entity.SCHOOLS, Action.DELETE), validate(PlatformValidator.userDeletion), PlatformController.getUserDeletion);
+router.delete('/users/:id', authorize(Entity.SCHOOLS, Action.DELETE), validate(PlatformValidator.deleteUser), PlatformController.deleteUserAccount);
 // Colegios de demostración (datos ficticios, cuentas @example.com) y acceso de la Representante Legal
 router.post('/demo-schools/preview', authorize(Entity.SCHOOLS, Action.CREATE), validate(PlatformValidator.previewDemoSchool), PlatformController.previewDemoSchool);
 router.post('/demo-schools', authorize(Entity.SCHOOLS, Action.CREATE), validate(PlatformValidator.createDemoSchool), PlatformController.createDemoSchoolHandler);

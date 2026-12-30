@@ -22,6 +22,8 @@ export class UserRole extends Model<InferAttributes<UserRole>, InferCreationAttr
   /** Cargo visible (ej: "Directora de Primaria"). */
   declare title: string | null;
   declare active: CreationOptional<boolean>;
+  /** Cuándo se desvinculó del colegio con este rol (se fue). null = vigente o solo desactivado. */
+  declare unlinkedAt: CreationOptional<Date | null>;
   declare School?: NonAttribute<School>;
   declare Level?: NonAttribute<Level>;
 }
@@ -33,6 +35,7 @@ UserRole.init(
     divisionIds: { type: DataTypes.ARRAY(DataTypes.INTEGER), allowNull: false, defaultValue: [] },
     title: { type: DataTypes.STRING(80), allowNull: true },
     active: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+    unlinkedAt: { type: DataTypes.DATE, allowNull: true },
   },
   {
     sequelize,

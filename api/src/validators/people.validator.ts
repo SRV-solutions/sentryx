@@ -8,7 +8,7 @@ export const dirQuery = pagination.extend({
   q: z.string().trim().max(60).optional(),
   divisionId: z.coerce.number().int().optional(),
   role: z.string().max(30).optional(),
-  status: z.enum(['all', 'never', 'pending']).default('all'),
+  status: z.enum(['all', 'never', 'pending', 'unlinked']).default('all'),
 });
 
 /** GET /people */
@@ -25,3 +25,6 @@ export const resetPassword = { params: idParam };
 
 /** PATCH /people/:id/access */
 export const setAccess = { params: idParam, body: z.object({ active: z.boolean() }) };
+
+/** POST /people/:id/unlink y /people/:id/relink */
+export const unlinkPerson = { params: idParam };

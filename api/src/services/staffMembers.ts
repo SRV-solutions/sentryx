@@ -38,7 +38,7 @@ export const grantStaffRole = async (session: SchoolSession, input: StaffMemberI
       transaction,
     });
     if (!created && userRole.active) throw conflict(`${user.firstName} ${user.lastName} ya tiene el rol ${roleLabel(role)}${levelId ? ' en ese nivel' : ''}.`);
-    if (!created) await userRole.update({ active: true, divisionIds, title }, { transaction });
+    if (!created) await userRole.update({ active: true, unlinkedAt: null, divisionIds, title }, { transaction });
     await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'UserRole', entityId: userRole.id, action: 'grant', after: { userId: user.id, role, levelId } }, transaction);
     return { user, tempPassword, userRole };
   });

@@ -12,5 +12,7 @@ router.get('/people/:id', validate(PeopleValidator.getPerson), PeopleController.
 router.patch('/people/:id', authorize(Entity.USERS, Action.UPDATE), validate(PeopleValidator.updatePerson), PeopleController.updatePerson);
 router.post('/people/:id/reset-password', authorize(Entity.USERS, Action.UPDATE), validate(PeopleValidator.resetPassword), PeopleController.resetPassword);
 router.patch('/people/:id/access', authorize(Entity.USERS, Action.UPDATE), validate(PeopleValidator.setAccess), PeopleController.setAccess);
+router.post('/people/:id/unlink', authorize(Entity.USERS, Action.UPDATE), validate(PeopleValidator.unlinkPerson), PeopleController.unlinkPerson);
+router.post('/people/:id/relink', authorize(Entity.USERS, Action.UPDATE), validate(PeopleValidator.unlinkPerson), PeopleController.relinkPerson);
 
 export default router;

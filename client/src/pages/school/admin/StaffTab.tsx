@@ -30,6 +30,7 @@ export interface StaffRow {
   divisionIds: number[];
   title: string | null;
   active: boolean;
+  unlinkedAt?: string | null;
   lastSeenAt?: string | null;
   Level?: { id: number; name: string } | null;
   User: { id: number; firstName: string; lastName: string; email?: string; dni?: string | null; avatar?: string | null; lastLogin?: string | null };
@@ -75,7 +76,8 @@ export const StaffTab = () => {
       p.memberships.push(m);
       map.set(m.userId, p);
     }
-    return [...map.values()];
+    // Quien se desvinculó del colegio no figura acá: está en Personas → Personal → Desvinculados.
+    return [...map.values()].filter((p) => p.memberships.some((m) => m.active) || !p.memberships.some((m) => m.unlinkedAt));
   }, [staff.data]);
   const roles = useMemo(() => {
     const byCode = new Map<string, string>();

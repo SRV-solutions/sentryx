@@ -2,7 +2,7 @@ import { Op } from 'sequelize';
 import { UserRole, StudentGuardian, Student, Enrollment, ThreadParticipant, Thread, TeachingAssignment, Division, User } from '../models';
 import { SchoolSession, canSeeDivision } from './schoolSession';
 import { forbidden, badRequest, notFound } from '../lib/http';
-import { RoleCode, SchoolRole, isStaffRole } from '../constants/roles';
+import { NON_STAFF_ROLES, RoleCode, SchoolRole, isStaffRole } from '../constants/roles';
 import { roleLabel, roleRank, highestRankOf } from './roleRegistry';
 import { platformRolesOf } from './rbac';
 import { Entity, Action } from '../constants/permissions';
@@ -108,6 +108,31 @@ export const assertCanManagePerson = async (session: SchoolSession, person: Pers
     if (!divs.some((d) => canSeeDivision(session, d))) throw forbidden('Esa familia no tiene hijos dentro de tu alcance.');
   }
 };
+
+/** ¿Se fue del colegio? Ningún rol vigente y al menos uno desvinculado. */
+export const isUnlinked = (roles: Array<Pick<UserRole, 'active' | 'unlinkedAt' | 'role'>>) => {
+  const staff = roles.filter((r) => isStaffRole(r.role));
+  return staff.some((r) => r.unlinkedAt) && !staff.some((r) => r.active);
+};
+
+/** De esas personas, las que hoy tienen acceso al colegio (personal, familia, estudiante o equipo de Sentryx). */
+export const withSchoolAccess = async (schoolId: number, userIds: number[]): Promise<number[]> => {
+  if (!userIds.length) return [];
+  const [roles, links] = await Promise.all([
+    UserRole.findAll({ where: { schoolId: { [Op.or]: [schoolId, null] }, userId: userIds, active: true, role: { [Op.ne]: RoleCode.TUTOR } }, attributes: ['userId'], raw: true }),
+    StudentGuardian.findAll({ where: { userId: userIds }, include: [{ model: Student, where: { schoolId, active: true }, attributes: [] }], attributes: ['userId'], raw: true }),
+  ]);
+  const allowed = new Set([...roles, ...links].map((r) => r.userId as number));
+  return userIds.filter((id) => allowed.has(id));
+};
+
+/** De esas personas, las que hoy son personal del colegio (las materias de quien se fue siguen a su nombre hasta reasignarlas). */
+export const activeStaffOf = async (schoolId: number, userIds: number[]): Promise<Set<number>> =>
+  new Set(
+    userIds.length
+      ? (await UserRole.findAll({ where: { schoolId, userId: userIds, active: true, role: { [Op.notIn]: NON_STAFF_ROLES } }, attributes: ['userId'], raw: true })).map((r) => r.userId as number)
+      : []
+  );
 
 export type Visibility = 'self' | 'staff' | 'limited';
 

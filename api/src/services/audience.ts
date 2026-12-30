@@ -12,6 +12,7 @@ import {
 } from '../models';
 import type { Audience } from '../models/school/communication';
 import { SchoolSession, canSeeDivision, studentDivisionId, divisionWhere } from './schoolSession';
+import { activeStaffOf } from './access';
 import { forbidden, badRequest } from '../lib/http';
 import { NON_STAFF_ROLES, AUDIENCE_TARGET_LABELS } from '../constants/school';
 import { leadershipRoleCodes, roleLabel, roleRank } from './roleRegistry';
@@ -228,7 +229,8 @@ export const resolveRecipients = async (session: SchoolSession, a: Audience) => 
         staffIds = levels && !levels.length ? [] : await staffOf(session, levels);
       } else {
         const divisionIds = [...new Set(students.map((s) => s.divisionId))];
-        staffIds = divisionIds.length ? (await TeachingAssignment.findAll({ where: { divisionId: divisionIds }, attributes: ['teacherId'], raw: true })).map((t) => t.teacherId as number) : [];
+        const teacherIds = divisionIds.length ? (await TeachingAssignment.findAll({ where: { divisionId: divisionIds }, attributes: ['teacherId'], raw: true })).map((t) => t.teacherId as number) : [];
+        staffIds = [...(await activeStaffOf(session.schoolId, teacherIds))];
       }
       staffIds.forEach((id) => merge(out, id, []));
     }
@@ -478,6 +480,7 @@ export const contactsForGuardian = async (session: SchoolSession, studentId: num
     }),
   ]);
 
+  const working = await activeStaffOf(session.schoolId, teachers.map((t) => t.teacherId as number));
   const map = new Map<number, Contact>();
   for (const m of staff) {
     if (m.role === RoleCode.PRECEPTOR && m.divisionIds?.length && !m.divisionIds.includes(divisionId)) continue;
@@ -486,6 +489,7 @@ export const contactsForGuardian = async (session: SchoolSession, studentId: num
   }
   for (const t of teachers) {
     const u = (t as TeachingAssignment & { Teacher?: User }).Teacher!;
+    if (!working.has(u.id)) continue;
     const subject = (t as TeachingAssignment & { Subject?: { name: string } }).Subject?.name ?? null;
     const prev = map.get(u.id);
     if (prev?.role === 'Docente') prev.detail = [prev.detail, subject].filter(Boolean).join(' · ');

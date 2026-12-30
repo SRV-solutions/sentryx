@@ -33,6 +33,11 @@ export const deletionSummary = { params: idParam };
 /** DELETE /schools/:id — eliminación definitiva; hay que escribir el identificador del colegio. */
 export const deleteSchool = { params: idParam, body: z.object({ confirm: z.string().trim().min(1, 'escribí el identificador del colegio').max(80) }) };
 
+/** GET /users/:id/deletion */
+export const userDeletion = { params: idParam };
+/** DELETE /users/:id — se confirma con el apellido y con lo que mostró la pantalla (borrado total o de datos personales). */
+export const deleteUser = { params: idParam, body: z.object({ confirm: z.string().trim().min(1, 'escribí el apellido').max(120), mode: z.enum(['DELETE', 'ANONYMIZE']) }) };
+
 /** GET /billing */
 export const getPlatformBilling = { query: z.object({ cycle: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional() }) };
 

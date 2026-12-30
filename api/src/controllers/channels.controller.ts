@@ -11,6 +11,7 @@ import { Channel, ChannelMessage, ChannelRead, ChannelMute, Division, Level, Sub
 import type { Attachment } from '../models/school/communication';
 import { asyncHandler, notFound, forbidden, badRequest } from '../lib/http';
 import { SchoolSession, canSeeDivision } from '../services/schoolSession';
+import { activeStaffOf } from '../services/access';
 import { emitToUsers } from '../services/realtime';
 import { signFiles } from '../services/files';
 import { audit } from '../services/audit';
@@ -78,7 +79,7 @@ const audienceOf = async (ch: Channel, academicYearId: number | null) => {
   ]);
   return {
     students: students.map((s) => s.userId),
-    teachers: [...new Set(teachers.map((t) => t.teacherId as number))],
+    teachers: [...(await activeStaffOf(ch.schoolId as number, teachers.map((t) => t.teacherId as number)))],
   };
 };
 

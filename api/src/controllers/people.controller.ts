@@ -9,7 +9,7 @@ import { asyncHandler, pagination, conflict, forbidden, badRequest } from '../li
 import { invalidateSchoolSession, canSeeDivision, SchoolSession } from '../services/schoolSession';
 import { SchoolRole, isStaffRole } from '../constants/school';
 import { roleLabel, isKnownSchoolRole } from '../services/roleRegistry';
-import { loadPerson, assertCanManagePerson, visibilityOf } from '../services/access';
+import { loadPerson, assertCanGrant, assertCanManagePerson, isUnlinked, visibilityOf, PersonInSchool } from '../services/access';
 import { resetToTemporaryPassword, isTechEmail } from '../services/accounts';
 import { audit } from '../services/audit';
 import { isOutboundPaused } from '../services/outbound';
@@ -42,8 +42,11 @@ export const listPeople = asyncHandler(async (req, res) => {
     if (divisionId && !canSeeDivision(session, divisionId)) throw forbidden('Esa división está fuera de tu alcance.');
     const statusSql =
       status === 'never' ? `AND u."lastLogin" IS NULL` : status === 'pending' ? `AND u."mustChangePassword" = true` : '';
+    // Quien se fue del colegio no aparece salvo que se pida (Estado → Desvinculados).
+    const unlinkedSql = `(NOT bool_or(m.active) AND bool_or(m."unlinkedAt" IS NOT NULL))`;
 
     if (type === 'families') {
+      if (status === 'unlinked') throw badRequest('Las familias se desvinculan desde la ficha de cada alumno.');
 
       const divisions = divisionId ? [divisionId] : session.scope.all ? null : session.scope.divisionIds;
       if (divisions && !divisions.length) return res.json({ data: [], pagination: { totalItems: 0, currentPage: page, totalPages: 0 } });
@@ -94,6 +97,7 @@ export const listPeople = asyncHandler(async (req, res) => {
           AND (:q::text IS NULL OR u."firstName" ILIKE :q OR u."lastName" ILIKE :q OR u.email ILIKE :q OR u.dni ILIKE :q
                OR (u."firstName" || ' ' || u."lastName") ILIKE :q OR m.title ILIKE :q) ${statusSql}
         GROUP BY u.id
+       HAVING ${status === 'unlinked' ? '' : 'NOT '}${unlinkedSql}
         ORDER BY u."lastName", u."firstName"
         LIMIT :limit OFFSET :offset`,
       { replacements: { sid: session.schoolId, role: roleFilter, q: like(q), limit, offset: (page - 1) * limit }, type: QueryTypes.SELECT }
@@ -189,6 +193,10 @@ export const getPerson = asyncHandler(async (req, res) => {
       isStudent: !!person.student && person.userRoles.some((m) => m.role === RoleCode.ESTUDIANTE),
       studentId: person.student && vis !== 'limited' ? person.student.id : null,
       accessActive: person.staffRoles.length > 0 || person.isGuardian || person.userRoles.some((m) => m.role === RoleCode.ESTUDIANTE && m.active),
+      unlinkedAt: vis !== 'limited' && isUnlinked(person.userRoles) ? lastUnlink(person.userRoles) : null,
+      homeroom: canManage && session.academicYearId
+        ? (await Division.findAll({ where: { schoolId: session.schoolId, academicYearId: session.academicYearId, homeroomTeacherId: u.id }, attributes: ['name'], order: [['name', 'ASC']], raw: true })).map((d) => d.name)
+        : [],
       children,
       teaching,
       contact: full ? { email: isTechEmail(u.email) ? null : u.email, phone: u.phone, dni: u.dni } : null,
@@ -200,6 +208,8 @@ export const getPerson = asyncHandler(async (req, res) => {
       canManage,
     });
   });
+
+const lastUnlink = (roles: UserRole[]) => roles.reduce<Date | null>((max, r) => (r.unlinkedAt && (!max || r.unlinkedAt > max) ? r.unlinkedAt : max), null);
 
 /** Última conexión: el uso más reciente de cualquiera de sus sesiones (se registra cada 10 minutos de uso), o el último ingreso. */
 const lastSeenOf = async (userId: number, lastLogin: Date | null) => {
@@ -276,9 +286,10 @@ export const setAccess = asyncHandler(async (req, res) => {
     const person = await loadPerson(session, Number(req.params.id));
     await assertCanManagePerson(session, person);
     const active = req.body.active as boolean;
+    if (active) assertCanRestore(session, person.userRoles.filter((r) => !r.active));
     const studentIds = (await Student.findAll({ where: { schoolId: session.schoolId }, attributes: ['id'], raw: true })).map((x) => x.id);
     await sequelize.transaction(async (transaction) => {
-      await UserRole.update({ active }, { where: { userId: person.user.id, schoolId: session.schoolId, role: { [Op.ne]: RoleCode.TUTOR } }, transaction });
+      await UserRole.update({ active, ...(active ? { unlinkedAt: null } : {}) }, { where: { userId: person.user.id, schoolId: session.schoolId, role: { [Op.ne]: RoleCode.TUTOR } }, transaction });
       await StudentGuardian.unscoped().update(
         active ? { active: true, endedAt: null } : { active: false, endedAt: new Date() },
         { where: { userId: person.user.id, studentId: studentIds, active: !active }, transaction }
@@ -288,4 +299,61 @@ export const setAccess = asyncHandler(async (req, res) => {
     invalidateSchoolSession(person.user.id);
     await reconcileAccess(session.schoolId, { userIds: [person.user.id] });
     res.json({ ok: true, active });
+  });
+
+/** Devolver un rol es otorgarlo: solo quien podría darlo (nadie reactiva a una autoridad mayor). */
+const assertCanRestore = (session: SchoolSession, roles: UserRole[]) => {
+  for (const r of roles) if (isStaffRole(r.role)) assertCanGrant(session, r.role as SchoolRole, r.levelId ?? null, r.divisionIds ?? []);
+};
+
+/** El colegio no puede quedarse sin su única Representante Legal. */
+const assertNotLastLegalRep = async (session: SchoolSession, person: PersonInSchool) => {
+  if (!person.staffRoles.includes(RoleCode.REPRESENTANTE_LEGAL)) return;
+  const others = await UserRole.count({ where: { schoolId: session.schoolId, role: RoleCode.REPRESENTANTE_LEGAL, active: true, userId: { [Op.ne]: person.user.id } } });
+  if (!others) throw badRequest('Es la única Representante Legal activa: primero asigná a otra persona.');
+};
+
+/**
+ * Desvincular del colegio a alguien del personal que se va: pierde sus roles acá y sale de las listas.
+ * No se borra nada; sus otros colegios y sus vínculos como familia no cambian. Sus materias quedan a su
+ * nombre hasta que se reasignen (de ellas dependen la planilla y el boletín).
+ */
+// POST /people/:id/unlink
+export const unlinkPerson = asyncHandler(async (req, res) => {
+    const session = req.schoolSession!;
+    const person = await loadPerson(session, Number(req.params.id));
+    await assertCanManagePerson(session, person);
+    const staff = person.userRoles.filter((r) => isStaffRole(r.role));
+    if (!staff.length) throw badRequest('Solo se desvincula al personal. A las familias se las desvincula desde la ficha del alumno, y a los estudiantes con la baja del alumno.');
+    if (isUnlinked(person.userRoles)) throw conflict('Ya está desvinculado/a de este colegio.');
+    await assertNotLastLegalRep(session, person);
+    // Se marcan los roles vigentes (los que vuelven si regresa); si ya estaba desactivado/a, todos.
+    const current = staff.filter((r) => r.active);
+    const ids = (current.length ? current : staff).map((r) => r.id);
+    await sequelize.transaction(async (transaction) => {
+      await UserRole.update({ active: false, unlinkedAt: new Date() }, { where: { id: ids }, transaction });
+      await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'User', entityId: person.user.id, action: 'unlink-school', after: { roleIds: ids } }, transaction);
+    });
+    invalidateSchoolSession(person.user.id);
+    await reconcileAccess(session.schoolId, { userIds: [person.user.id] });
+    res.json({ ok: true });
+  });
+
+/** Volver a vincular a quien se había ido: recupera los roles que tenía al irse. */
+// POST /people/:id/relink
+export const relinkPerson = asyncHandler(async (req, res) => {
+    const session = req.schoolSession!;
+    const person = await loadPerson(session, Number(req.params.id));
+    await assertCanManagePerson(session, person);
+    if (!isUnlinked(person.userRoles)) throw conflict('Esa persona no está desvinculada de este colegio.');
+    const roles = person.userRoles.filter((r) => isStaffRole(r.role) && r.unlinkedAt);
+    assertCanRestore(session, roles);
+    const ids = roles.map((r) => r.id);
+    await sequelize.transaction(async (transaction) => {
+      await UserRole.update({ active: true, unlinkedAt: null }, { where: { id: ids }, transaction });
+      await audit({ schoolId: session.schoolId, userId: session.userId, entity: 'User', entityId: person.user.id, action: 'relink-school', after: { roleIds: ids } }, transaction);
+    });
+    invalidateSchoolSession(person.user.id);
+    await reconcileAccess(session.schoolId, { userIds: [person.user.id] });
+    res.json({ ok: true });
   });
